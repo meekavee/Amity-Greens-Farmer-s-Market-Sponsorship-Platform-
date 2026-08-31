@@ -103,7 +103,7 @@ body{
   height: 30px;
   background-color: antiquewhite;
   border: 2px solid #062332;
-  border-radius: 10px;
+  border-radius: 20px;
   margin-left: 4%;
   box-shadow: 0 0 5px 0 #093349;
   margin-top: 9%;
@@ -148,7 +148,7 @@ body{
   text-align: center;
   width: 200px;
   height: 170px;
-  border-radius: 5px;
+  border-radius: 20px;
 }
 
 .pending-dashboard {
@@ -185,7 +185,7 @@ body{
   height: 250px;
   gap: 15px;
   border: 2px solid #062332;
-  border-radius: 7px;
+  border-radius: 20px;
   background-color: antiquewhite;
   box-shadow: 0 0 5px 0 #093349;
   position: relative;
@@ -199,7 +199,7 @@ body{
   flex-shrink: 0;
   padding-left: 10px;
   border: 2px solid #4d7287;
-  border-radius: 5px;
+  border-radius: 20px;
   color: #062332;
   background-color: antiquewhite;
   transition: height 0.2s ease;
@@ -223,14 +223,14 @@ body{
   height: 300px;
   justify-content: center;
   align-items: center;
-  border-radius: 7px;;
+  border-radius: 20px;
 }
 
 .monthly-approval, .monthly-sponsorship {
   text-align: center;
   width: 400px;
   height: 250px;
-  border-radius: 5px;
+  border-radius: 20px;
   box-shadow: 0 0 5px 0 #093349;
   color: #062332;
   border: 2px solid #062332;
@@ -245,10 +245,10 @@ body{
   width: 71vw;
   height: 500px;
   max-height: 700px;
-  overflow-y: scroll;
+  overflow-y: hidden;
   justify-content: center;
   align-items: center;
-  border-radius: 7px;;
+  border-radius: 20px;
   color: #062332;
 }
 
@@ -268,7 +268,7 @@ body{
   width: 50px;
   height: 30px;
   color: antiquewhite;
-  border-radius: 15px;
+  border-radius: 20px;
   background-color: #062332;
   margin-left: auto;
   margin-right: 5%;
@@ -288,7 +288,7 @@ body{
   height: auto;
   justify-content: center;
   align-items: center;
-  border-radius: 7px;
+  border-radius: 20px;
   color: #062332;
 }
 
@@ -348,7 +348,7 @@ table .date {
 
 .next-event, .upcoming-meeting {
   background-color: antiquewhite;
-  border-radius: 7px;
+  border-radius: 20px;
   box-shadow: 0 0 5px 0 #093349;
   width: 400px;
   height: 100px;
@@ -357,7 +357,7 @@ table .date {
 
 .schedule, .appointment {
   background-color: antiquewhite;
-  border-radius: 7px;
+  border-radius: 20px;
   box-shadow: 0 0 5px 0 #093349;
   width: 550px;
   height: 300px;
@@ -370,7 +370,7 @@ table .date {
   height: 15px;
   background-color: #093349;
   border: 2px solid #062332;
-  border-radius: 10px;
+  border-radius: 20px;
   margin-left: 2%;
   box-shadow: 0 0 5px 0 #093349;
   margin-top: 8%;
@@ -412,7 +412,7 @@ table .date {
   height: auto;
   justify-content: center;
   align-items: center;
-  border-radius: 7px;
+  border-radius: 20px;
   color: #062332;
 }
 
@@ -466,7 +466,7 @@ table .date {
   width: 550px;
   height: 400px;
   margin-bottom: 20px;
-  border-radius: 7px;
+  border-radius: 20px;
 }
 
  #time-title, #date-title{
@@ -490,7 +490,7 @@ table .date {
   box-shadow: 0 0 5px 0 #093349;
   width: 200px;
   height: 550px;
-  border-radius: 7px;
+  border-radius: 20;
   margin-right: 5%;
 }
 
