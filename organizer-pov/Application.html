@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Sponsorship Platform</title>
         <link rel="stylesheet" href="admin-perspective.css"/>
+        <script src="../redirectory/organizer.js" defer></script>
     </head>
     <body>
 
@@ -16,10 +17,10 @@
         <p class="greetings">Welcome Back!</p>
         
         <div class="drawer-select">
-            <h3>Dashboard</h3>
+            <h3 data-redirect="Dashboard.html">Dashboard</h3>
             <h3 class="selected-tab">Applications</h3>
-            <h3>Calendar</h3>
-            <h3>Log Out</h3>
+            <h3 data-redirect="Calendar.html">Calendar</h3>
+            <h3 data-redirect="../Authentication/sign-in.html">Log Out</h3>
         </div>
     </div>
 
@@ -52,7 +53,7 @@
     <td></td>
     <td></td>
     <td class="date"></td>
-    <td><button class="review">Review</button></td>
+    <td><button class="review" type="button" data-redirect="Review-application.html">Review</button></td>
   </tr>
 
   <tr>

@@ -6,6 +6,7 @@
     <title>Authentication</title>
     <link rel="stylesheet" href="authentication.css"/>
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    <script src="../redirectory/authentication.js" defer></script>
 </head>
 <body>
         <div class="side-img">
@@ -39,9 +40,9 @@
             <div class="g-recaptcha" data-sitekey="YOUR_SITE_KEY"></div>
 
             <button type="submit"> Log In </button>
-            <a class="forgot" href="forgot-password">Forgot Password?</a>
+            <a class="forgot" href="forgot-password.html">Forgot Password?</a>
             <p class="or">or</p>
-            <button type="submit"> Sign Up </button>
+            <button type="button" data-redirect="sign-up.html">Don't have an account? Sign Up</button>
             </form>
 
              </div>

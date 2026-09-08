@@ -6,6 +6,7 @@
     <title>Authentication</title>
     <link rel="stylesheet" href="authentication.css"/>
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    <script src="../redirectory/authentication.js" defer></script>
 </head>
 <body>
         <div class="side-img">
@@ -34,8 +35,8 @@
             <input type="text" id="code" maxlength="6"  required></input><br></label>
             </div> 
 
-            <button type="submit"> Resend </button>
-            <button type="submit"> Submit </button>
+            <button type="button" data-redirect="forgot-password.html">Resend</button>
+            <button type="button" data-redirect="change-password.html">Submit</button>
             </form>
 
              </div>
