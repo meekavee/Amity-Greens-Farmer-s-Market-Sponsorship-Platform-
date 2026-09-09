@@ -124,6 +124,10 @@ body:not(#profile) {
      transform: scale(1.2); 
 }
 
+#sponsorship {
+  cursor: pointer;
+}
+
 .sponsorship {
   width: 30%;
   margin: 30px auto;
