@@ -97,6 +97,9 @@ body{
   
 }
 
+.log-out{
+  color: rgb(154, 26, 26);
+}
 .search input{  top: 20%;
   top: 20%;
   width: 400px;
