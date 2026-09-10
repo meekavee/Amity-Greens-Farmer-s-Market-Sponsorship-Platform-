@@ -84,8 +84,10 @@ form{
   display: flex;
   flex-direction: column;
   justify-content: center;
-  margin-top: 1vw;
+  width: calc(100% - 32px);
+  margin: 1vw auto 0;
   gap: 3vh;
+  box-sizing: border-box;
 }
 
 .cards {
@@ -127,7 +129,10 @@ form h3:not(.forgotpass), a, button, p {
   text-align: center;
 }
 
-
+form .or {
+  margin: -2% auto;
+  text-align: center;
+}
 
 form #terms {
   height: 15px;
@@ -143,25 +148,27 @@ form .termscon {
 form h3 {
    color: #093349;
    font-size: 30px;
+   margin-bottom: 2%;
 }
 
 form button {
-  margin-top: 2%;
-  margin-bottom: -3%;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: 10px;
   background-color: #093349;
   color: antiquewhite;
-  padding: 10px;
+  padding: 10px 12px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 form button:hover {
   background-color: #062332;
   color: #db8f32;
   box-shadow: 1px 1px 2px black;
-}
-
-form .g-recaptcha {
-  margin-top: 3%;
 }
 
 form a {

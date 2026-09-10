@@ -36,17 +36,30 @@ body:not(#profile) {
   border-bottom: 2px solid #bf8d50;
 }
 
-.notif {
+.left-ceiling {
   position: absolute;
   top: 50%;
-  right: 9%;
+  right: 4%;
   transform: translateY(-50%);
-  transition: transform 0.3 ease;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.notif,
+.gear {
+  position: relative;
+  transition: transform 0.3s ease;
+  color: #bf8d50;
 }
 
 .notif:hover {
-  transform: scale(1.-1); 
+  transform: scale(1.1);
   fill: #bf8d50;
+}
+
+.gear:hover {
+  transform: rotate(90deg) scale(1.1);
 }
 
 .webname {
@@ -59,10 +72,8 @@ body:not(#profile) {
   border-radius: 50%;
   width: 45px;
   height: 45px;
-  position: absolute;
-  top: 50%;
-  right: 4%;
-  transform: translateY(-50%);
+  position: relative;
+  transform: none;
   transition: transform 0.2 ease;
 }
 
@@ -99,12 +110,13 @@ body:not(#profile) {
 }
 #images {
   top: 0;
-  width: 95vw;
-  max-width: 95vw;
-  margin: 20px 0 70px 0;
+  width: min(95vw, 1500px);
+  margin: 20px auto 70px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 15px;
+  justify-items: center;
+  align-items: center;
 }
 
 #images img {
@@ -330,8 +342,33 @@ footer {
   height: 200px;
   border: 2px solid #093349;
   align-self: center;
-  margin: 10px 0 15px 0;
+  margin: 5px 0 30px 0;
   background-color: #eec894;
+
+}
+
+.align .sign-out {
+  margin-top: 20px;
+  margin-left: auto;
+  margin-right: auto;
+  border: 1px solid rgb(154, 31, 31);
+  background-color: antiquewhite;
+  border-radius: 5px;
+  color: rgb(154, 31, 31);
+  width: 120px;
+  height: 35px;
+  margin-bottom: 8px;
+  padding: 5px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.sign-out:hover {
+  border: 1px solid rgb(154, 31, 31);
+  background-color: rgb(154, 31, 31);
+  color: antiquewhite;
 }
 
 .edit {
@@ -405,9 +442,10 @@ footer {
 }
 
 #edit-profile #avatar {
-  align-self: center;
-  margin-left: 15%;
-  margin-bottom: 25px;  
+  margin-left: 22vw;
+  margin-right: auto;
+  margin-bottom: 25px; 
+
 }
 
 #edit-profile input[type="file"] {
@@ -420,7 +458,16 @@ footer {
   margin-bottom: 20px;
 }
 
-#edit-profile label{
+
+#edit-profile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+#edit-profile label {
+  align-self: flex-start;
   margin-left: 10.5%;
 }
 
@@ -428,17 +475,39 @@ footer {
   margin-top: 20px;
   border: 1px solid #093349;
   background-color: antiquewhite;
+  border-radius: 5px;
   color: #093349;
   width: 90px;
   height: 40px;
   align-self: center;
   text-align: center;
-  margin-bottom: 15px;
+  margin-bottom: 25px;
 }
 
 .save-edit:hover {
   border: 1px solid #093349;
   background-color: #093349;
+  color: #eec894;
+}
+
+.delete {
+  margin-top: 20px;
+  border: 1px solid rgb(154, 31, 31);
+  background-color:antiquewhite;
+  border-radius: 5px;
+  color: rgb(154, 31, 31);
+  width: 150px;
+  height: 40px;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: center;
+  align-items: center;  
+  text-align: center;
+}
+
+.delete:hover {
+  border: 1px solid rgb(154, 31, 31);
+  background-color: rgb(154, 31, 31);
   color: #eec894;
 }
 

@@ -34,12 +34,12 @@
             <input type="email" id="eml" placeholder="Enter email address..." required></input><br></label>
 
             <label for="pswd">Password<br>
-                <input type="password" id="pswd" placeholder="Enter password..." required></input><br></label>
+                <input type="password" id="pswd" placeholder="Enter password..." minlength="8" required></input><br></label>
             
 
             <div class="g-recaptcha" data-sitekey="YOUR_SITE_KEY"></div>
 
-            <button type="submit"> Log In </button>
+            <button type="submit" data-redirect="../sponsor-pov/frontpage.html"> Log In </button>
             <a class="forgot" href="forgot-password.html">Forgot Password?</a>
             <p class="or">or</p>
             <button type="button" data-redirect="sign-up.html">Don't have an account? Sign Up</button>
