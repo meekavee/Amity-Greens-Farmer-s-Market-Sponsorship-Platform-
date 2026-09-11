@@ -27,7 +27,8 @@
        
 
         <div class="container">
-            
+            <div class="back" data-redirect="forgot-password.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-undo2-icon lucide-undo-2"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg><h3>BACK</h3></div>
+    
             <form action="/forgotpassword-destination" method="POST">
                 <h3 class="forgotpass">Forgot Your Password?</h3>
             
@@ -35,7 +36,7 @@
             <input type="text" id="code" maxlength="6"  required></input><br></label>
             </div> 
 
-            <button type="button" data-redirect="forgot-password.html">Resend</button>
+            <button type="button" data-redirect="forgot-password.html" class="resend">Resend</button>
             <button type="button" data-redirect="change-password.html">Submit</button>
             </form>
 

@@ -157,6 +157,7 @@ body:not(#profile) {
   color: #bf8d50;
   box-shadow: 2px 2px 2px 2px #062332;
   transform: scale(1.-11); 
+  transform: translateY(-2px);
 }
 
 #abt {
