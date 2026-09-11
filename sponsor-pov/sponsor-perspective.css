@@ -175,7 +175,7 @@ body:not(#profile) {
 footer {
   bottom: 0;
   width: 100vw;
-  padding: 10px 0 5px 0;
+  padding: 0 0 5px 0;
   text-align: center;
   background-color: #093349;
   color: #bf8d50;
@@ -540,17 +540,40 @@ footer {
   margin-bottom: 20px;
 }
 
+.selection-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  width: 100%;
+  max-width: 42vw;
+  margin: 0 auto 20px;
+}
+
 .time {
-  width: 13vw;
+  width: 11vw;
+  min-width: 120px;
   height: 40px;
+  flex-shrink: 0;
 }
 
 .timeslot {
   appearance: base-select;
   width: 100%;
   height: 40px;
-  font-size: 28px;
-  
+  font-size: 18px;
+}
+
+.location-input {
+  flex: 1;
+  min-width: 180px;
+  height: 40px;
+  padding: 0 10px;
+  font-size: 16px;
+  border: 1px solid #062230;
+  border-radius: 5px;
+  background-color: white;
+  box-sizing: border-box;
 }
 
 .submit-sched {
