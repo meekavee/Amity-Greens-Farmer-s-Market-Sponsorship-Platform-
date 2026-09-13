@@ -36,8 +36,8 @@ z-index: 1;
     left: 50%;
     transform: translate(-50%, -50%);
     opacity: 0.75;
-    width: 95vw;
-    height: 90vh;
+    width: 92vw;
+    height: 85vh;
     object-fit: fill;
     object-position: center;
     border-radius: 30px;
@@ -93,8 +93,8 @@ button:hover {
 
 .social-icons {
   position: absolute;
-  right: 1rem;
-  bottom: 1rem;
+  right: 2.5rem;
+  bottom: 2rem;
   z-index: 10;
   display: flex;
   gap: 0.8rem;
@@ -123,22 +123,22 @@ button:hover {
 }
 
 .social-link:hover {
-  transform: translateY(-2px);
+  transform: translateY(-4px);
   background: #bf8d50;
 }
 
 
 .preview{
     position: fixed;
-    left: 4vw;
+    left: 8vw;
     top: 50%;
     transform: translateY(-50%);
     z-index: 999;
     border-radius: 30px;
     background-color: rgba(255, 250, 240, 0.8);
-    width: 50vw;
+    width: 45vw;
     min-width: 300px;
-    height: 80vh;
+    height: 75vh;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -169,8 +169,7 @@ button:hover {
 }
 
 .short-desc {
-  width: 45vw;
-  max-width: 800px;
+  width: 40vw;
   margin: 20px 0 10px 0;
   padding: 10px;
   text-align: center;
