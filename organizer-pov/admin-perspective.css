@@ -131,7 +131,7 @@ body{
   display: flex;
   flex-direction: row;
   gap: 10%;
-  margin-top:3%;
+  margin-top:2%;
 }
 
 .bg h2{
@@ -144,7 +144,7 @@ body{
   padding-left: 10px;
 }
 
-.pending-dashboard, .to-be-sched{
+.pending-dashboard{
   border: 1px solid #062332;
   background-color: antiquewhite;
   box-shadow: 0 0 5px 0 #093349;
@@ -155,7 +155,7 @@ body{
 }
 
 .pending-dashboard {
-  background-color: #eee99e;
+  background-color: #bfd8e8;
   color: white;
 }
 
@@ -165,17 +165,6 @@ body{
   height: 60%;
 }
 
-.to-be-sched{
-  border: 2px solid #062332;
-  background-color: #bfd8e8;
-  color: white;
-}
-
-.to-be-sched svg{
-  color: #062332;
-  width: 50%;
-  height: 57%;
-}
 
 .budget {
   margin-top: -3%;
@@ -210,7 +199,7 @@ body{
 
 .bysponsor-budget:hover {
   max-height: 500px;
-  height: 400px;
+  height: 300px;
 }
 
 
