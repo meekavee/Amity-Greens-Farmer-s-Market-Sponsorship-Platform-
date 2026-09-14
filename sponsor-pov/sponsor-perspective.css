@@ -68,7 +68,7 @@ body:not(#profile) {
 
 .profile {
   background: antiquewhite;
-  border: 3px solid #daac72;
+  border: 1px solid #daac72;
   border-radius: 50%;
   width: 45px;
   height: 45px;
@@ -78,7 +78,7 @@ body:not(#profile) {
 }
 
 .profile:hover {
-  border: 3px solid #bf8d50;
+  border: 1px solid #bf8d50;
   box-shadow: 2px auto  #bf8d50;
   transform: scale(1.-1); 
 }
@@ -168,7 +168,7 @@ body:not(#profile) {
   text-align: center;
   background-color: #eec894;
   color: #093349;
-  border: 3px dotted #093349;
+  border: 1px dotted #093349;
   border-radius: 5px;
 }
 
@@ -179,7 +179,7 @@ footer {
   text-align: center;
   background-color: #093349;
   color: #bf8d50;
-  border-top: 2px solid #bf8d50;
+  border-top: 1px solid #bf8d50;
 }
 
 .modal-overlay {
@@ -200,7 +200,7 @@ footer {
 .delete-modal {
   width: min(90vw, 440px);
   background: #f9f3eb;
-  border: 2px solid #093349;
+  border: 1px solid #093349;
   border-radius: 16px;
   box-shadow: 0 20px 45px rgba(9, 51, 73, 0.28);
   padding: 28px 24px 20px;
@@ -295,7 +295,7 @@ footer {
   background-color: antiquewhite;
   margin-top: 10%;
   padding-bottom: 50px;
-  border: 2px solid #062230;
+  border: 1px solid #062230;
   border-radius: 5px;
   top: 0;
   width: 70vw;
@@ -351,7 +351,7 @@ footer {
   margin: 30px auto;
   padding: 10px;
   text-align: center;
-  border: 2px solid #093349cc;
+  border: 1px solid #093349cc;
   border-radius: 5px;
   background-color: #ede2cdcc;
   color: #093349;
@@ -412,7 +412,7 @@ footer {
   margin-top: 10%;
   margin-bottom: 5%;
   padding: 30px;
-  border: 2px solid #062230;
+  border: 1px solid #062230;
   border-radius: 5px;
   width: 30vw;
   height: 35vw;
@@ -517,7 +517,7 @@ footer {
   margin-top: 10%;
   margin-bottom: 5%;
   padding: 30px;
-  border: 2px solid #062230;
+  border: 1px solid #062230;
   border-radius: 5px;
   width: 45vw;
   height: 35vw;
@@ -548,7 +548,7 @@ footer {
   background-color: antiquewhite;
   margin-top: 10%;
   padding: 30px 10px 30px 10px;
-  border: 2px solid #062230;
+  border: 1px solid #062230;
   border-radius: 5px;
   top: 0;
   width: 50vw;
@@ -638,7 +638,7 @@ footer {
   background-color: antiquewhite;
   margin-top: 10%;
   padding: 30px 10px 30px 10px;
-  border: 2px solid #062230;
+  border: 1px solid #062230;
   border-radius: 5px;
   top: 0;
   width: 50vw;
