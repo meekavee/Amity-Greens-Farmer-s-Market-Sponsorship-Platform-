@@ -148,6 +148,12 @@
       return;
     }
 
+    const associatedForm = redirectTarget.form;
+
+    if (associatedForm && !associatedForm.checkValidity()) {
+      return;
+    }
+
     const destination = redirectTarget.dataset.redirect;
 
     if (!destination) {
