@@ -15,6 +15,14 @@ body {
   padding: 0;
 }
 
+html {
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar {
+  display: none;
+}
+
 body:not(#profile) {
   background-color: #eec894;
   color: #093349;
@@ -49,7 +57,7 @@ body:not(#profile) {
 .notif,
 .gear {
   position: relative;
-  transition: transform 0.3s ease;
+  transition: transform 0.45s ease;
   color: #bf8d50;
 }
 
@@ -74,13 +82,14 @@ body:not(#profile) {
   height: 45px;
   position: relative;
   transform: none;
-  transition: transform 0.2 ease;
+  transition: transform 0.45s ease;
 }
 
 .profile:hover {
   border: 1px solid #bf8d50;
   box-shadow: 2px auto  #bf8d50;
-  transform: scale(1.-1); 
+  transform: scale(1.2); 
+  
 }
 
 .front {
@@ -145,31 +154,32 @@ body:not(#profile) {
   margin: 30px auto;
   padding: 10px;
   text-align: center;
-  border: 2px solid #093349cc;
-  border-radius: 5px;
-  background-color: #ede2cdcc;
-  color: #093349;
+  border-radius: 15px;
+  background-color: #093349;
+  color: #ede2cdcc;
   transition: 0.2s ease;
+  box-shadow: 2px 2px 2px 2px #062332;
 }
 
 .sponsorship:hover {
-  background-color: #093349;
-  color: #bf8d50;
-  box-shadow: 2px 2px 2px 2px #062332;
+  background-color: #bf8d50;
+  box-shadow: 1px 1px 1px #bf8d50;
+  color: #062230;
   transform: scale(1.-11); 
-  transform: translateY(-2px);
+  transform: translateY(2px);
 }
 
 #abt {
   width: 80vw;
   max-width: 1200px;
   margin: 30px auto;
-  padding: 10px;
+  padding: 20px 50px 20px 50px;
   text-align: center;
   background-color: #eec894;
   color: #093349;
-  border: 1px dotted #093349;
-  border-radius: 5px;
+  border: 3px dotted #093349;
+  border-radius: 25px;
+  line-height: 1.6;
 }
 
 footer {
@@ -306,7 +316,7 @@ footer {
 #sponsorship-form {
   display: flex;
   flex-direction: column;
-  font-size: 20px;
+  font-size: 25px;
   font-weight: bold;
   margin: 50px 0 px 0;
   padding-left: 12%;
@@ -315,12 +325,23 @@ footer {
 }
 
 #sponsorship-form input {
+  padding-left: 15px;
   width: 20vw;
+  height: 40px;
+  font-size: 20px;
 }
+
 #sponsorship-form textarea {
-  width: 85%;
-  min-height: 50px;
+  width: 86.5%;
+  min-height: 140px;
+  height: auto;
   margin-bottom: 20px;
+  padding-left: 15px;
+  font-size: 22px;
+  line-height: 1.5;
+  box-sizing: border-box;
+  overflow-y: hidden;
+  resize: none;
 }
 
 #sponsorship-form select {
@@ -345,10 +366,10 @@ footer {
 }
 
 .submit {
-  font-size: 20px;
+  font-size: 25px;
   width: 10%;
-  height: 3%;
-  margin: 30px auto;
+  height: 1%;
+  margin: 50px auto;
   padding: 10px;
   text-align: center;
   border: 1px solid #093349cc;
@@ -580,6 +601,8 @@ footer {
   align-self: center;
   margin-bottom: 20px;
   font-weight: light;
+  border: 2px solid #062230;
+  padding-left: 15px;
 }
 
 

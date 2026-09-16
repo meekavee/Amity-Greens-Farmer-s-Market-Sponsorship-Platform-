@@ -137,6 +137,18 @@
 
   applyStoredAvatar();
 
+  const detailsTextarea = document.getElementById("details");
+
+  if (detailsTextarea) {
+    const resizeDetailsTextarea = () => {
+      detailsTextarea.style.height = "auto";
+      detailsTextarea.style.height = `${detailsTextarea.scrollHeight}px`;
+    };
+
+    detailsTextarea.addEventListener("input", resizeDetailsTextarea);
+    resizeDetailsTextarea();
+  }
+
   document.addEventListener("click", (event) => {
     const redirectTarget = event.target.closest("[data-redirect]");
 
