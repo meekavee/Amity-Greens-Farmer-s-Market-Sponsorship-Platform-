@@ -16,8 +16,8 @@ body{
   left: 0;
   border-radius: 0 7px 0 0 ;
   position: fixed;
-  width: 15.75vw;
-  height:100vw;
+  width: 15.75dvw;
+  height:100dvw;
   background-color: #093349;
   color: #bf8d50;
   box-shadow: 2px 2px 2px 4px #062332;
@@ -31,7 +31,7 @@ body{
   z-index: 999;
   top: 0;
   right: 0;
-  width: 83.5vw;
+  width: 83.5dvw;
   background-color: #093349;
   color: #bf8d50;
   border-bottom: 2px solid #bf8d50;
@@ -49,8 +49,8 @@ body{
   right: 0;
   margin: 0;
   border-radius: 7px 0 0 7px;
-  width: 83.5vw;
-  height: 100vh;
+  width: 83.5dvw;
+  height: 100dvh;
   background-color: #eec894;
   color: #bf8d50;
   box-shadow: -2px 0 2px 3px #062332cc;
@@ -213,7 +213,7 @@ body{
   border: 1px solid #062332cc;
   background-color: antiquewhite;
   box-shadow: 0 0 5px 0 #093349;
-  width: 67vw;
+  width: 67dvw;
   height: 350px;
   justify-content: center;
   align-items: center;
@@ -241,7 +241,7 @@ body{
   border: 1px solid #062332cc;
   background-color: antiquewhite;
   box-shadow: 0 0 5px 0 #093349;
-  width: 71vw;
+  width: 71dvw;
   height: 500px;
   max-height: 700px;
   overflow-y: hidden;
@@ -282,7 +282,7 @@ body{
   border: 1px solid #062332cc;
   background-color: antiquewhite;
   box-shadow: 0 0 3px 0 #093349;
-  width: 71vw;
+  width: 71dvw;
   min-height: 450px;
   height: auto;
   justify-content: center;
@@ -292,7 +292,7 @@ body{
 }
 
 .to-review table {
-  width: 69vw;
+  width: 69dvw;
   border-spacing: 5px 15px;
 }
 
@@ -407,7 +407,7 @@ table .date {
   border: 1px solid #062332cc;
   background-color: antiquewhite;
   box-shadow: 0 0 3px 0 #093349;
-  width: 71vw;
+  width: 71dvw;
   min-height: 800px;
   height: auto;
   justify-content: center;

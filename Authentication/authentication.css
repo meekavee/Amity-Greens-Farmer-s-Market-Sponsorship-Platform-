@@ -12,7 +12,7 @@ body{
   background-color: #093349;
   display: grid;
   place-items: center;
-  height: 100vh;
+  height: 100dvh;
   margin: 0;
 }
 
@@ -64,7 +64,7 @@ body{
 .bg{
     display: grid;
   place-items: center;
-  height: 100vh;
+  height: 100dvh;
   margin: 0;
 }
 
@@ -74,8 +74,8 @@ body{
   box-shadow: -15px 0 15px -5px #062332, 
                15px 0 15px -5px #062332;
   background-color: antiquewhite;
-  width: 25vw;
-  height: 90vh;
+  width: 25dvw;
+  height: 90dvh;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -90,8 +90,8 @@ form{
   flex-direction: column;
   justify-content: center;
   width: calc(100% - 32px);
-  margin: 1vw auto 0;
-  gap: 3vh;
+  margin: 1dvw auto 0;
+  gap: 3dvh;
   box-sizing: border-box;
 }
 
@@ -109,8 +109,8 @@ form{
 .cards > div:not(.container){
   filter: drop-shadow(0px 8px 160px black);
   background-color: #093349;
-  width: 15vw;
-  height: 85vh;
+  width: 15dvw;
+  height: 85dvh;
   box-shadow: -10px 0 10px -5px black, 
                10px 0 10px -5px black;
 }
@@ -208,12 +208,12 @@ form a:hover {
   background-color: aliceblue;
   display: flex;
   flex-direction: column;
-  gap: 3vh;
+  gap: 3dvh;
 }
 
 .f-pass #code {
   width: 50%;
-  height: 5vh;
+  height: 5dvh;
   margin: 0 20% 0 20%;
 }
 
