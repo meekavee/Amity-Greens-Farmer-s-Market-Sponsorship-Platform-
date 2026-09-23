@@ -258,7 +258,19 @@ body{
   width: 95%;
   overflow: hidden;
   margin-top: 5px;
+  font-size: 18px;
 }
+
+.activity-history th {
+  padding: 5px 0 5px 0;
+}
+
+.activity-history td {
+  text-align: center;
+  padding: 1% 0 1% 0;
+  border-top: 0.5px solid #bf8d50;
+}
+
 
 /*APPLICATION*/
 
