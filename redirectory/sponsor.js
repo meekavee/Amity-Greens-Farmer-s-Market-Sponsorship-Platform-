@@ -149,6 +149,18 @@
     resizeDetailsTextarea();
   }
 
+  const quartetTrack = document.querySelector(".quartet-track");
+
+  if (quartetTrack) {
+    document.querySelector(".quartet-arrow-left")?.addEventListener("click", () => {
+      quartetTrack.scrollBy({ left: -quartetTrack.clientWidth * 0.8, behavior: "smooth" });
+    });
+
+    document.querySelector(".quartet-arrow-right")?.addEventListener("click", () => {
+      quartetTrack.scrollBy({ left: quartetTrack.clientWidth * 0.8, behavior: "smooth" });
+    });
+  }
+
   document.addEventListener("click", (event) => {
     const redirectTarget = event.target.closest("[data-redirect]");
 
