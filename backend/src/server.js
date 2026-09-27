@@ -53,6 +53,9 @@ const mailer = process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD
   })
   : null;
 
+const developmentOtpEnabled = process.env.NODE_ENV !== "production"
+  && process.env.EMAIL_VERIFICATION_MODE === "development";
+
 const allowedOrigins = new Set([
   process.env.CLIENT_ORIGIN,
   "http://localhost:5500",
@@ -150,7 +153,13 @@ const issueVerificationToken = async (userId, email) => {
      VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))`,
     [userId, tokenHash]
   );
+
+  if (developmentOtpEnabled) {
+    return token;
+  }
+
   await sendVerificationEmail(email, token);
+  return null;
 };
 
 const getApplication = async (applicationId) => {
@@ -217,8 +226,9 @@ app.post("/api/auth/register", async (request, response, next) => {
     );
 
     const user = { id: result.insertId, email, role };
+    let verificationCode;
     try {
-      await issueVerificationToken(user.id, user.email);
+      verificationCode = await issueVerificationToken(user.id, user.email);
     } catch (emailError) {
       console.error(emailError);
       await pool.execute("DELETE FROM users WHERE id = ?", [user.id]);
@@ -230,7 +240,8 @@ app.post("/api/auth/register", async (request, response, next) => {
     return response.status(201).json({
       user,
       token: createToken(user),
-      verificationRequired: true
+      verificationRequired: true,
+      ...(developmentOtpEnabled ? { developmentVerificationCode: verificationCode } : {})
     });
   } catch (error) {
     return next(error);
@@ -255,8 +266,11 @@ app.post("/api/auth/resend-verification", async (request, response, next) => {
       return response.json({ message: "If the account exists, a verification email has been sent." });
     }
 
-    await issueVerificationToken(user.id, user.email);
-    return response.json({ message: "Verification email sent." });
+    const verificationCode = await issueVerificationToken(user.id, user.email);
+    return response.json({
+      message: developmentOtpEnabled ? "Local development verification code generated." : "Verification email sent.",
+      ...(developmentOtpEnabled ? { developmentVerificationCode: verificationCode } : {})
+    });
   } catch (error) {
     return next(error);
   }

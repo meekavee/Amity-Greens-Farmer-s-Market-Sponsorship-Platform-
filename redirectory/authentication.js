@@ -1,11 +1,15 @@
 (() => {
   const api = window.amityGreensApi;
   const pendingVerificationEmailKey = "amityGreensPendingVerificationEmail";
+  const developmentVerificationCodeKey = "amityGreensDevelopmentVerificationCode";
   const pendingVerificationEmail = localStorage.getItem(pendingVerificationEmailKey);
   const verificationMessage = document.getElementById("verification-message");
+  const developmentVerificationCode = sessionStorage.getItem(developmentVerificationCodeKey);
 
   if (verificationMessage && pendingVerificationEmail) {
-    verificationMessage.textContent = `A verification code has been sent to ${pendingVerificationEmail}.`;
+    verificationMessage.textContent = developmentVerificationCode
+      ? `Local development OTP: ${developmentVerificationCode}. It expires in 30 minutes.`
+      : `A verification code has been sent to ${pendingVerificationEmail}.`;
   }
 
   document.addEventListener("click", (event) => {
@@ -83,6 +87,7 @@
         body: JSON.stringify({ token: form.querySelector("#code").value.trim() })
       }).then((result) => {
         localStorage.removeItem(pendingVerificationEmailKey);
+        sessionStorage.removeItem(developmentVerificationCodeKey);
         alert(result.message);
         window.location.href = "sign-in.html";
       }).catch((error) => alert(error.message));
@@ -100,6 +105,11 @@
     }).then((result) => {
       if (isSignUp) {
         localStorage.setItem(pendingVerificationEmailKey, email);
+        if (result.developmentVerificationCode) {
+          sessionStorage.setItem(developmentVerificationCodeKey, result.developmentVerificationCode);
+        } else {
+          sessionStorage.removeItem(developmentVerificationCodeKey);
+        }
         window.location.href = "verification-code.html";
         return;
       }
@@ -122,6 +132,16 @@
     api.request("/auth/resend-verification", {
       method: "POST",
       body: JSON.stringify({ email })
-    }).then((result) => alert(result.message)).catch((error) => alert(error.message));
+    }).then((result) => {
+      if (result.developmentVerificationCode) {
+        sessionStorage.setItem(developmentVerificationCodeKey, result.developmentVerificationCode);
+        if (verificationMessage) {
+          verificationMessage.textContent = `Local development OTP: ${result.developmentVerificationCode}. It expires in 30 minutes.`;
+        }
+        return;
+      }
+
+      alert(result.message);
+    }).catch((error) => alert(error.message));
   });
 })();

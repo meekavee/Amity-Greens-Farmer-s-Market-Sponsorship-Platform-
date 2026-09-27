@@ -61,6 +61,11 @@ Registration creates a one-time six-digit verification code that expires after
 `email_verification_tokens`. Never put the Gmail password in source code or
 commit the `.env` file.
 
+For local development only, set `EMAIL_VERIFICATION_MODE=development` while
+`NODE_ENV` is not `production`. The API returns the random OTP and the
+verification page displays it instead of sending email. Never enable this mode
+in production; the OTP is intentionally exposed to the local user for testing.
+
 ## Google Calendar
 
 Enable the Google Calendar API in Google Cloud and create OAuth 2.0 Web
