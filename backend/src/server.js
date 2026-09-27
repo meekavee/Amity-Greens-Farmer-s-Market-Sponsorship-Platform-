@@ -1,0 +1,751 @@
+require("dotenv").config();
+
+const bcrypt = require("bcryptjs");
+const cors = require("cors");
+const crypto = require("crypto");
+const express = require("express");
+const jwt = require("jsonwebtoken");
+const mysql = require("mysql2/promise");
+const nodemailer = require("nodemailer");
+const { google } = require("googleapis");
+
+const app = express();
+const port = Number(process.env.PORT || 3000);
+const jwtSecret = process.env.JWT_SECRET;
+
+if (!jwtSecret) {
+  throw new Error("JWT_SECRET must be set in the backend .env file.");
+}
+
+const pool = mysql.createPool({
+  host: process.env.DB_HOST || "127.0.0.1",
+  port: Number(process.env.DB_PORT || 3306),
+  database: process.env.DB_NAME || "amity_greens",
+  user: process.env.DB_USER || "root",
+  password: process.env.DB_PASSWORD || "",
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0
+});
+
+const organizerEmail = "amitygreens.org@gmail.com";
+const googleCalendarScopes = ["https://www.googleapis.com/auth/calendar"];
+
+const getGoogleOAuthClient = () => {
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !process.env.GOOGLE_REDIRECT_URI) {
+    throw new Error("Google Calendar OAuth is not configured.");
+  }
+
+  return new google.auth.OAuth2(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    process.env.GOOGLE_REDIRECT_URI
+  );
+};
+
+const mailer = process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD
+  ? nodemailer.createTransport({
+    service: "gmail",
+    auth: {
+      user: process.env.GMAIL_USER,
+      pass: process.env.GMAIL_APP_PASSWORD
+    }
+  })
+  : null;
+
+const allowedOrigins = new Set([
+  process.env.CLIENT_ORIGIN,
+  "http://localhost:5500",
+  "http://127.0.0.1:5500"
+].filter(Boolean));
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.has(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error("Origin is not allowed by CORS."));
+  }
+}));
+app.use(express.json({ limit: "1mb" }));
+
+const sendError = (response, status, message) => {
+  response.status(status).json({ error: message });
+};
+
+const createToken = (user) => jwt.sign(
+  { sub: user.id, role: user.role, email: user.email },
+  jwtSecret,
+  { expiresIn: "2h" }
+);
+
+const requireAuth = (request, response, next) => {
+  const authorization = request.headers.authorization || "";
+  const [scheme, token] = authorization.split(" ");
+
+  if (scheme !== "Bearer" || !token) {
+    return sendError(response, 401, "Authentication is required.");
+  }
+
+  try {
+    request.user = jwt.verify(token, jwtSecret);
+    return next();
+  } catch {
+    return sendError(response, 401, "The authentication token is invalid or expired.");
+  }
+};
+
+const requireRole = (...roles) => (request, response, next) => {
+  if (!roles.includes(request.user.role)) {
+    return sendError(response, 403, "You are not authorized to perform this action.");
+  }
+
+  return next();
+};
+
+const isNonEmptyString = (value) => typeof value === "string" && value.trim().length > 0;
+const isValidDateOnly = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+const normalizeEmail = (email) => typeof email === "string" ? email.trim().toLowerCase() : "";
+
+const hashVerificationToken = (token) => crypto
+  .createHash("sha256")
+  .update(token)
+  .digest("hex");
+
+const createVerificationToken = () => String(crypto.randomInt(100000, 1000000));
+
+const sendVerificationEmail = async (email, token) => {
+  if (!mailer) {
+    throw new Error("Gmail is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD in backend/.env.");
+  }
+
+  await mailer.sendMail({
+    from: `Amity Greens <${process.env.GMAIL_USER}>`,
+    to: email,
+    subject: "Verify your Amity Greens account",
+    text: `Your Amity Greens verification code is ${token}. It expires in 30 minutes.`,
+    html: `<p>Your Amity Greens verification code is:</p><h2>${token}</h2><p>This code expires in 30 minutes.</p>`
+  });
+};
+
+const issueVerificationToken = async (userId, email) => {
+  const token = createVerificationToken();
+  const tokenHash = hashVerificationToken(token);
+
+  await pool.execute(
+    "UPDATE email_verification_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL",
+    [userId]
+  );
+  await pool.execute(
+    `INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
+     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))`,
+    [userId, tokenHash]
+  );
+  await sendVerificationEmail(email, token);
+};
+
+const getApplication = async (applicationId) => {
+  const [rows] = await pool.execute(
+    `SELECT
+      a.id,
+      a.sponsor_id,
+      a.category,
+      a.details,
+      a.proposed_amount,
+      a.budget_reference,
+      a.status,
+      a.submitted_at,
+      a.updated_at,
+      u.email AS sponsor_email,
+      p.company_name,
+      p.representative_name,
+      p.phone AS sponsor_phone
+    FROM sponsorship_applications a
+    INNER JOIN users u ON u.id = a.sponsor_id
+    LEFT JOIN sponsor_profiles p ON p.user_id = a.sponsor_id
+    WHERE a.id = ?`,
+    [applicationId]
+  );
+
+  return rows[0];
+};
+
+app.get("/api/health", async (request, response) => {
+  try {
+    await pool.query("SELECT 1");
+    return response.json({ status: "ok", database: "connected" });
+  } catch (error) {
+    console.error(error);
+    return response.status(503).json({ status: "error", database: "unavailable" });
+  }
+});
+
+app.post("/api/auth/register", async (request, response, next) => {
+  try {
+    const email = normalizeEmail(request.body.email);
+    const password = request.body.password;
+    const requestedRole = request.body.role === "organizer" ? "organizer" : "sponsor";
+
+    if (requestedRole === "organizer" && email !== organizerEmail) {
+      return sendError(response, 403, "Organizer registration is restricted to the authorized organizer account.");
+    }
+
+    const role = email === organizerEmail ? "organizer" : "sponsor";
+
+    if (!email || !email.includes("@") || typeof password !== "string" || password.length < 8) {
+      return sendError(response, 400, "A valid email and password of at least 8 characters are required.");
+    }
+
+    const [existingUsers] = await pool.execute("SELECT id FROM users WHERE email = ?", [email]);
+    if (existingUsers.length > 0) {
+      return sendError(response, 409, "An account with that email already exists.");
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const [result] = await pool.execute(
+      "INSERT INTO users (email, password_hash, role) VALUES (?, ?, ?)",
+      [email, passwordHash, role]
+    );
+
+    const user = { id: result.insertId, email, role };
+    try {
+      await issueVerificationToken(user.id, user.email);
+    } catch (emailError) {
+      console.error(emailError);
+      await pool.execute("DELETE FROM users WHERE id = ?", [user.id]);
+      return response.status(503).json({
+        error: "The account was not created because the verification email could not be sent. Configure Gmail and try again."
+      });
+    }
+
+    return response.status(201).json({
+      user,
+      token: createToken(user),
+      verificationRequired: true
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/auth/resend-verification", async (request, response, next) => {
+  try {
+    const email = normalizeEmail(request.body.email);
+
+    if (!email) {
+      return sendError(response, 400, "Email is required.");
+    }
+
+    const [users] = await pool.execute(
+      "SELECT id, email, email_verified FROM users WHERE email = ?",
+      [email]
+    );
+    const user = users[0];
+
+    if (!user || user.email_verified) {
+      return response.json({ message: "If the account exists, a verification email has been sent." });
+    }
+
+    await issueVerificationToken(user.id, user.email);
+    return response.json({ message: "Verification email sent." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/auth/verify-email", async (request, response, next) => {
+  try {
+    const token = typeof request.body.token === "string" ? request.body.token.trim() : "";
+
+    if (!/^\d{6}$/.test(token)) {
+      return sendError(response, 400, "Verification token is required.");
+    }
+
+    const [tokens] = await pool.execute(
+      `SELECT id, user_id FROM email_verification_tokens
+       WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW()`,
+      [hashVerificationToken(token)]
+    );
+    const verification = tokens[0];
+
+    if (!verification) {
+      return sendError(response, 400, "The verification code is invalid or expired.");
+    }
+
+    await pool.execute("UPDATE users SET email_verified = TRUE WHERE id = ?", [verification.user_id]);
+    await pool.execute("UPDATE email_verification_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?", [verification.id]);
+
+    return response.json({ message: "Email address verified successfully." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/auth/login", async (request, response, next) => {
+  try {
+    const email = normalizeEmail(request.body.email);
+    const password = request.body.password;
+
+    if (!email || typeof password !== "string") {
+      return sendError(response, 400, "Email and password are required.");
+    }
+
+    const [users] = await pool.execute(
+      "SELECT id, email, password_hash, role, email_verified FROM users WHERE email = ?",
+      [email]
+    );
+    const user = users[0];
+
+    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      return sendError(response, 401, "Invalid email or password.");
+    }
+
+    if (!user.email_verified) {
+      return sendError(response, 403, "Verify your email before signing in.");
+    }
+
+    const publicUser = {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      emailVerified: Boolean(user.email_verified)
+    };
+
+    return response.json({ user: publicUser, token: createToken(publicUser) });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/auth/logout", requireAuth, (request, response) => {
+  response.json({ message: "Sign out recorded. Remove the token from the client." });
+});
+
+app.get("/api/me", requireAuth, async (request, response, next) => {
+  try {
+    const [users] = await pool.execute(
+      "SELECT id, email, role, email_verified, created_at, updated_at FROM users WHERE id = ?",
+      [request.user.sub]
+    );
+
+    if (!users[0]) {
+      return sendError(response, 404, "User account not found.");
+    }
+
+    return response.json({ user: users[0] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/profile", requireAuth, requireRole("sponsor"), async (request, response, next) => {
+  try {
+    const [profiles] = await pool.execute(
+      `SELECT u.email, p.company_name, p.representative_name, p.phone, p.website,
+        p.address, p.logo_reference, p.created_at, p.updated_at
+       FROM users u
+       LEFT JOIN sponsor_profiles p ON p.user_id = u.id
+       WHERE u.id = ?`,
+      [request.user.sub]
+    );
+
+    return response.json({ profile: profiles[0] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put("/api/profile", requireAuth, requireRole("sponsor"), async (request, response, next) => {
+  try {
+    const {
+      companyName,
+      representativeName,
+      phone = null,
+      website = null,
+      address = null,
+      logoReference = null
+    } = request.body;
+
+    if (!isNonEmptyString(companyName) || !isNonEmptyString(representativeName)) {
+      return sendError(response, 400, "Company name and representative name are required.");
+    }
+
+    await pool.execute(
+      `INSERT INTO sponsor_profiles
+        (user_id, company_name, representative_name, phone, website, address, logo_reference)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+        company_name = VALUES(company_name),
+        representative_name = VALUES(representative_name),
+        phone = VALUES(phone),
+        website = VALUES(website),
+        address = VALUES(address),
+        logo_reference = VALUES(logo_reference)`,
+      [request.user.sub, companyName.trim(), representativeName.trim(), phone, website, address, logoReference]
+    );
+
+    return response.json({ message: "Profile updated." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/applications", requireAuth, requireRole("sponsor"), async (request, response, next) => {
+  try {
+    const {
+      category,
+      details,
+      proposedAmount = null,
+      budgetReference = null
+    } = request.body;
+
+    if (!isNonEmptyString(category) || !isNonEmptyString(details)) {
+      return sendError(response, 400, "Category and details are required.");
+    }
+
+    const [result] = await pool.execute(
+      `INSERT INTO sponsorship_applications
+        (sponsor_id, category, details, proposed_amount, budget_reference)
+       VALUES (?, ?, ?, ?, ?)`,
+      [request.user.sub, category.trim(), details.trim(), proposedAmount, budgetReference]
+    );
+
+    await pool.execute(
+      `INSERT INTO application_status_history
+        (application_id, changed_by_user_id, previous_status, new_status, remarks)
+       VALUES (?, ?, NULL, 'pending', 'Application submitted')`,
+      [result.insertId, request.user.sub]
+    );
+
+    return response.status(201).json({
+      application: await getApplication(result.insertId)
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/applications", requireAuth, async (request, response, next) => {
+  try {
+    const status = typeof request.query.status === "string" ? request.query.status : "";
+    const category = typeof request.query.category === "string" ? request.query.category.trim() : "";
+    const search = typeof request.query.search === "string" ? request.query.search.trim() : "";
+    const submittedOn = typeof request.query.submittedOn === "string" ? request.query.submittedOn : "";
+    const page = Number(request.query.page || 1);
+    const pageSize = Number(request.query.pageSize || 20);
+    const allowedStatuses = ["pending", "approved", "rejected", "returned"];
+
+    if (!Number.isSafeInteger(page) || page < 1 || page > 1000000
+      || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      return sendError(response, 400, "Page must be positive and pageSize must be between 1 and 100.");
+    }
+
+    if (status && !allowedStatuses.includes(status)) {
+      return sendError(response, 400, "Status must be pending, approved, rejected, or returned.");
+    }
+
+    if (search.length > 100) {
+      return sendError(response, 400, "Search must be 100 characters or fewer.");
+    }
+
+    if (submittedOn && !isValidDateOnly(submittedOn)) {
+      return sendError(response, 400, "submittedOn must be a valid date in YYYY-MM-DD format.");
+    }
+
+    const values = [];
+    const conditions = [];
+
+    const fromClause = ` FROM sponsorship_applications a
+      INNER JOIN users u ON u.id = a.sponsor_id
+      LEFT JOIN sponsor_profiles p ON p.user_id = a.sponsor_id`;
+    const selectClause = `SELECT a.id, a.sponsor_id, a.category, a.details, a.proposed_amount,
+      a.budget_reference, a.status, a.submitted_at, a.updated_at,
+      u.email AS sponsor_email, p.company_name, p.representative_name
+      ${fromClause}`;
+
+    if (request.user.role === "sponsor") {
+      conditions.push("a.sponsor_id = ?");
+      values.push(request.user.sub);
+    }
+
+    if (status) {
+      conditions.push("a.status = ?");
+      values.push(status);
+    }
+
+    if (category) {
+      conditions.push("a.category = ?");
+      values.push(category);
+    }
+
+    if (search) {
+      conditions.push("(p.company_name LIKE ? OR p.representative_name LIKE ? OR u.email LIKE ?)");
+      values.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    }
+
+    if (submittedOn) {
+      conditions.push("a.submitted_at >= ? AND a.submitted_at < DATE_ADD(?, INTERVAL 1 DAY)");
+      values.push(submittedOn, submittedOn);
+    }
+
+    const whereClause = conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
+    const [countRows] = await pool.execute(
+      `SELECT COUNT(*) AS total${fromClause}${whereClause}`,
+      values
+    );
+    const totalItems = Number(countRows[0].total);
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    const currentPage = Math.min(page, totalPages);
+
+    const [applications] = await pool.execute(
+      `${selectClause}${whereClause} ORDER BY a.submitted_at DESC LIMIT ? OFFSET ?`,
+      [...values, pageSize, (currentPage - 1) * pageSize]
+    );
+
+    return response.json({
+      applications,
+      pagination: { page: currentPage, pageSize, totalItems, totalPages }
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/applications/:id", requireAuth, async (request, response, next) => {
+  try {
+    const application = await getApplication(request.params.id);
+
+    if (!application || (request.user.role === "sponsor" && application.sponsor_id !== request.user.sub)) {
+      return sendError(response, 404, "Application not found.");
+    }
+
+    return response.json({ application });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/applications/:id/history", requireAuth, async (request, response, next) => {
+  try {
+    const application = await getApplication(request.params.id);
+
+    if (!application || (request.user.role === "sponsor" && application.sponsor_id !== request.user.sub)) {
+      return sendError(response, 404, "Application not found.");
+    }
+
+    const [history] = await pool.execute(
+      `SELECT h.id, h.previous_status, h.new_status, h.remarks, h.changed_at,
+        u.email AS changed_by
+       FROM application_status_history h
+       INNER JOIN users u ON u.id = h.changed_by_user_id
+       WHERE h.application_id = ?
+       ORDER BY h.changed_at ASC`,
+      [request.params.id]
+    );
+
+    return response.json({ history });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  const connection = await pool.getConnection();
+
+  try {
+    const { status, remarks = null } = request.body;
+    const allowedStatuses = ["approved", "rejected", "returned"];
+
+    if (!allowedStatuses.includes(status)) {
+      return sendError(response, 400, "Status must be approved, rejected, or returned.");
+    }
+
+    await connection.beginTransaction();
+    const [applications] = await connection.execute(
+      "SELECT status FROM sponsorship_applications WHERE id = ? FOR UPDATE",
+      [request.params.id]
+    );
+
+    if (!applications[0]) {
+      await connection.rollback();
+      return sendError(response, 404, "Application not found.");
+    }
+
+    await connection.execute(
+      "UPDATE sponsorship_applications SET status = ? WHERE id = ?",
+      [status, request.params.id]
+    );
+    await connection.execute(
+      `INSERT INTO application_status_history
+        (application_id, changed_by_user_id, previous_status, new_status, remarks)
+       VALUES (?, ?, ?, ?, ?)`,
+      [request.params.id, request.user.sub, applications[0].status, status, remarks]
+    );
+
+    await connection.commit();
+    return response.json({ application: await getApplication(request.params.id) });
+  } catch (error) {
+    await connection.rollback();
+    return next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+app.get("/api/calendar/connect", requireAuth, requireRole("organizer"), (request, response) => {
+  try {
+    const oauthClient = getGoogleOAuthClient();
+    const state = jwt.sign({ sub: request.user.sub, purpose: "google-calendar" }, jwtSecret, { expiresIn: "10m" });
+    const authorizationUrl = oauthClient.generateAuthUrl({
+      access_type: "offline",
+      prompt: "consent",
+      scope: googleCalendarScopes,
+      state
+    });
+
+    return response.json({ authorizationUrl });
+  } catch (error) {
+    return sendError(response, 503, error.message);
+  }
+});
+
+app.get("/api/calendar/status", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const configured = Boolean(
+      process.env.GOOGLE_CLIENT_ID
+      && process.env.GOOGLE_CLIENT_SECRET
+      && process.env.GOOGLE_REDIRECT_URI
+    );
+    const [tokens] = await pool.execute(
+      "SELECT id FROM google_calendar_tokens WHERE user_id = ?",
+      [request.user.sub]
+    );
+
+    return response.json({ configured, connected: tokens.length > 0 });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/calendar/oauth2callback", async (request, response) => {
+  try {
+    const { code, state } = request.query;
+    const stateData = jwt.verify(state, jwtSecret);
+
+    if (stateData.purpose !== "google-calendar" || !code) {
+      return response.status(400).send("Invalid Google Calendar authorization response.");
+    }
+
+    const oauthClient = getGoogleOAuthClient();
+    const { tokens } = await oauthClient.getToken(code);
+
+    if (!tokens.refresh_token) {
+      return response.status(400).send("Google did not return a refresh token. Disconnect the app in Google Account settings and try again.");
+    }
+
+    await pool.execute(
+      `INSERT INTO google_calendar_tokens (user_id, access_token, refresh_token, expiry_date)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+        access_token = VALUES(access_token),
+        refresh_token = VALUES(refresh_token),
+        expiry_date = VALUES(expiry_date)`,
+      [stateData.sub, tokens.access_token || "", tokens.refresh_token, tokens.expiry_date || null]
+    );
+
+    const clientOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5500";
+    return response.redirect(303, `${clientOrigin}/organizer-pov/schedule-availability.html?calendar=connected`);
+  } catch (error) {
+    console.error(error);
+    return response.status(400).send("Google Calendar connection failed.");
+  }
+});
+
+app.get("/api/calendar/events", requireAuth, async (request, response, next) => {
+  try {
+    const [events] = await pool.execute(
+      `SELECT id, google_event_id, summary, description, location, starts_at, ends_at, created_at
+       FROM calendar_events
+       ORDER BY starts_at ASC`
+    );
+
+    return response.json({ events });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/calendar/events", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const { summary, description = "", location = "", startsAt, endsAt } = request.body;
+    const startDate = new Date(startsAt);
+    const endDate = new Date(endsAt);
+
+    if (!isNonEmptyString(summary) || Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate <= startDate) {
+      return sendError(response, 400, "Summary and valid start/end dates are required; the end must be after the start.");
+    }
+
+    const [storedTokens] = await pool.execute(
+      "SELECT access_token, refresh_token, expiry_date FROM google_calendar_tokens WHERE user_id = ?",
+      [request.user.sub]
+    );
+    const storedToken = storedTokens[0];
+
+    if (!storedToken) {
+      return sendError(response, 409, "Connect Google Calendar before creating events.");
+    }
+
+    const oauthClient = getGoogleOAuthClient();
+    oauthClient.setCredentials({
+      access_token: storedToken.access_token,
+      refresh_token: storedToken.refresh_token,
+      expiry_date: storedToken.expiry_date
+    });
+    const calendar = google.calendar({ version: "v3", auth: oauthClient });
+    const googleEvent = await calendar.events.insert({
+      calendarId: "primary",
+      requestBody: {
+        summary,
+        description,
+        location,
+        transparency: "transparent",
+        start: { dateTime: startDate.toISOString() },
+        end: { dateTime: endDate.toISOString() }
+      }
+    });
+    const event = googleEvent.data;
+
+    const [result] = await pool.execute(
+      `INSERT INTO calendar_events
+        (created_by_user_id, google_event_id, summary, description, location, starts_at, ends_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [request.user.sub, event.id, summary, description, location, startDate, endDate]
+    );
+
+    return response.status(201).json({ event: { id: result.insertId, googleEventId: event.id, link: event.htmlLink } });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.use((error, request, response, next) => {
+  console.error(error);
+  if (response.headersSent) {
+    return next(error);
+  }
+
+  return sendError(response, 500, "An unexpected server error occurred.");
+});
+
+app.listen(port, () => {
+  console.log(`Amity Greens API listening on port ${port}`);
+});

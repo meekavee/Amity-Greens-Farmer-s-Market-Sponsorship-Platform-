@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Am⚘ty Greens</title>
         <link rel="stylesheet" href="admin-perspective.css"/>
+        <script src="../redirectory/api-client.js" defer></script>
         <script src="../redirectory/organizer.js" defer></script>
     </head>
     <body>
@@ -29,11 +30,27 @@
     </div>
 
     <div class="bg">
-        <div class="search">
-            <input type="text" placeholder="  Search..."></input></div>
+      <div class="search application-filters">
+        <input id="application-search" type="search" placeholder="Search sponsor name" aria-label="Search sponsor name">
+        <select id="application-status" aria-label="Filter by status">
+          <option value="">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="returned">Returned for revision</option>
+        </select>
+        <select id="application-category" aria-label="Filter by category">
+          <option value="">All categories</option>
+          <option value="Financial">Financial</option>
+          <option value="In-Kind">In-Kind</option>
+          <option value="Media">Media</option>
+          <option value="Promotional">Promotional</option>
+        </select>
+        <input id="application-date" type="date" aria-label="Filter by submission date">
+      </div>
         <div class="app-count">0</div>
         
-        <div class="to-review"><h2>PENDING APPLICATIONS</h2>
+        <div class="to-review"><h2>SPONSORSHIP APPLICATIONS</h2>
         <table class="table">
   <colgroup>
     <col class="sponsor">
@@ -46,6 +63,7 @@
     <th>Sponsor Name</th>
     <th>Category</th>
     <th class="date">Date Submitted</th>
+    <th>Decision</th>
     <th></th>
   </tr>
 
@@ -84,6 +102,11 @@
     <td><button class="review">Review</button></td>
   </tr>
 </table>
+    <div class="application-pagination">
+      <span id="application-page-status">Page 1 of 1</span>
+      <button id="application-previous" type="button" disabled>Previous</button>
+      <button id="application-next" type="button" disabled>Next</button>
+    </div>
 
     </div>
 </div>

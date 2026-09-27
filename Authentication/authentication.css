@@ -130,6 +130,34 @@ input:not(.terms) {
   height: 30px;
 }
 
+.password-field {
+  display: block;
+  position: relative;
+  width: 100%;
+}
+
+.password-field input {
+  box-sizing: border-box;
+  padding-right: 38px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 30px;
+  width: 38px;
+  padding: 0;
+  color: #093349;
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.password-toggle:hover {
+  color: #bf8d50;
+}
+
 form h3:not(.forgotpass), a, button, p {
   text-align: center;
 }
@@ -191,6 +219,22 @@ form button:hover {
   box-shadow: 1px 1px 2px black;
 }
 
+.password-field .password-toggle,
+.password-field .password-toggle:hover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  max-width: 38px;
+  height: 30px;
+  padding: 0;
+  background-color: transparent;
+  color: #bf8d50;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 form a {
   color: #093349;
   margin-top: -2%;
@@ -221,6 +265,14 @@ form a:hover {
   text-align: center;
 }
 
+.verification-popup {
+  border: 2px solid #093349;
+  border-radius: 12px;
+  padding: 20px 15px;
+  background-color: antiquewhite;
+  box-shadow: 0 8px 24px rgba(6, 35, 50, 0.35);
+}
+
 
 .back{
   width: 90px;
@@ -248,4 +300,15 @@ form a:hover {
 
 .back:hover{
   background-color: #062332;
+}
+
+.password-toggle svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
 }

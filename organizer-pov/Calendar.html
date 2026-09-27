@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Am⚘ty Greens</title>
         <link rel="stylesheet" href="admin-perspective.css"/>
+        <script src="../redirectory/api-client.js" defer></script>
         <script src="../redirectory/organizer.js" defer></script>
     </head>
     <body>
@@ -27,19 +28,56 @@
     <h1 class="webname">Am⚘ty Greens </h1>
     </div>
 
-    <div class="bg">
-    <div class="search">
-            <input type="text" placeholder="  Search..."></input></div>
+        <div class="bg">
+            <main class="calendar-page">
+                <div class="calendar-page-heading">
+                    <div>
+                        <p class="calendar-eyebrow">ORGANIZER SCHEDULE</p>
+                        <h2>Calendar</h2>
+                    </div>
+                    <label class="calendar-search" for="calendar-event-search">
+                        <span>Search events</span>
+                        <input id="calendar-event-search" type="search" placeholder="Name or location">
+                    </label>
+                </div>
 
-    <div id="next-upcoming">
-        <div><h2>NEXT FARMER'S MARKET</h2><div class="next-event"></div></div>
-        <div><h2>UPCOMING MEETING</h2><div class="upcoming-meeting"></div></div>
-    </div>
+                <section id="next-upcoming" aria-label="Upcoming schedule">
+                    <article class="calendar-summary">
+                        <h3>Next scheduled event</h3>
+                        <div class="next-event">Loading events...</div>
+                    </article>
+                    <article class="calendar-summary">
+                        <h3>Upcoming interview</h3>
+                        <div class="upcoming-meeting">Loading events...</div>
+                    </article>
+                </section>
 
-    <div id="calendar">
-        <div><h2>Farmer's Market Schedule</h2><div class="schedule" ></div></div>
-        <div><h2>Appointment Calendar</h2><div class="appointment"></div></div>
-    </div>
+                <section class="calendar-card" aria-label="Monthly schedule calendar">
+                    <div class="calendar-toolbar">
+                        <div class="calendar-month-controls">
+                            <button id="calendar-previous-month" type="button" aria-label="Previous month">Prev</button>
+                            <button id="calendar-today" type="button">Today</button>
+                            <button id="calendar-next-month" type="button" aria-label="Next month">Next</button>
+                        </div>
+                        <h2 id="calendar-month-label"></h2>
+                    </div>
+                    <div class="calendar-legend" aria-label="Calendar legend">
+                        <span><strong aria-hidden="true">&#10003;</strong> Schedule issued</span>
+                        <span>Number shows interviews and events</span>
+                    </div>
+                    <div class="calendar-weekdays" aria-hidden="true">
+                        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                    </div>
+                    <div id="calendar-grid" class="calendar-grid" aria-label="Calendar dates"></div>
+                </section>
 
-</div>
+                <section class="calendar-day-details" aria-live="polite">
+                    <div class="calendar-day-details-heading">
+                        <h2 id="calendar-selected-date">Select a date</h2>
+                        <span id="calendar-selected-count"></span>
+                    </div>
+                    <div id="calendar-selected-events" class="calendar-selected-events"></div>
+                </section>
+            </main>
+        </div>
     </body>

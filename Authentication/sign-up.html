@@ -6,6 +6,7 @@
     <title>Am⚘ty Greens - Sign Up</title>
     <link rel="stylesheet" href="authentication.css"/>
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    <script src="../redirectory/api-client.js" defer></script>
     <script src="../redirectory/authentication.js" defer></script>
 </head>
 <body>
@@ -36,10 +37,10 @@
             <input type="email" id="eml" placeholder="Enter email address..." required></input><br></label>
 
             <label for="pswd">Password<br>
-                <input type="password" id="pswd" placeholder="Enter password..." minlength="8" required></input><br></label>
+                <span class="password-field"><input type="password" id="pswd" placeholder="Enter password..." minlength="8" required><button type="button" class="password-toggle" data-target="pswd" aria-label="Show password" title="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></span><br></label>
             
             <label for="c-pswd">Confirm Password<br>
-                <input type="password" id="c-pswd" placeholder="Enter password again..." required></input><br></label>
+                <span class="password-field"><input type="password" id="c-pswd" placeholder="Enter password again..." required><button type="button" class="password-toggle" data-target="c-pswd" aria-label="Show password" title="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></span><br></label>
 
             <div class="termscon"><input type="checkbox" id="terms" value="yes"></input>
             <label for="terms">I agree to the <a href="#">terms & conditions</a>.</label> </div>

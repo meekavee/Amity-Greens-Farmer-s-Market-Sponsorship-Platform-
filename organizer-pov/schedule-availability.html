@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Am⚘ty Greens</title>
         <link rel="stylesheet" href="admin-perspective.css"/>
+        <script src="../redirectory/api-client.js" defer></script>
         <script src="../redirectory/organizer.js" defer></script>
     </head>
 <body>
@@ -33,7 +34,13 @@
 
       <div class="schedules">
         <div class="col">
-          <div class="cal-avail"><div id="date-title">Date Availability</div><div class="calendar"></div></div>
+          <div class="cal-avail">
+            <div id="date-title">Date Availability</div>
+            <div class="calendar">
+              <label for="availability-date">Choose a meeting date</label>
+              <input id="availability-date" type="date" required>
+            </div>
+          </div>
           <div id="location-title">Location</div>
           <div class="location">
             <input list="location-options" type="text" placeholder="Enter or choose location" />
@@ -49,22 +56,24 @@
         <div class="time-column">
           <div class="time"><div id="time-title">Time Availability</div>
             <div class="timeslot">
-              <label><input type="checkbox" value="yes"> 8:00AM</label>
-              <label><input type="checkbox" value="yes"> 9:00AM</label>
-              <label><input type="checkbox" value="yes"> 10:00AM</label>
-              <label><input type="checkbox" value="yes"> 11:00AM</label>
-              <label><input type="checkbox" value="yes"> 1:00PM</label>
-              <label><input type="checkbox" value="yes"> 2:00PM</label>
-              <label><input type="checkbox" value="yes"> 3:00PM</label>
-              <label><input type="checkbox" value="yes"> 4:00PM</label>
-              <label><input type="checkbox" value="yes"> 5:00PM</label>
+              <label><input type="checkbox" value="08:00"> 8:00AM</label>
+              <label><input type="checkbox" value="09:00"> 9:00AM</label>
+              <label><input type="checkbox" value="10:00"> 10:00AM</label>
+              <label><input type="checkbox" value="11:00"> 11:00AM</label>
+              <label><input type="checkbox" value="13:00"> 1:00PM</label>
+              <label><input type="checkbox" value="14:00"> 2:00PM</label>
+              <label><input type="checkbox" value="15:00"> 3:00PM</label>
+              <label><input type="checkbox" value="16:00"> 4:00PM</label>
+              <label><input type="checkbox" value="17:00"> 5:00PM</label>
             </div>
           </div>
         </div>
       </div>
 
       <div class="notify">
-        <button type="button" data-redirect="Calendar.html">Notify Sponsor</button>
+        <button id="connect-google-calendar" type="button">Connect Google Calendar</button>
+        <button id="save-availability" type="button" disabled>Save Selected Availability</button>
+        <p id="calendar-connection-status" role="status" aria-live="polite">Checking Google Calendar connection...</p>
       </div>
 
     </div>

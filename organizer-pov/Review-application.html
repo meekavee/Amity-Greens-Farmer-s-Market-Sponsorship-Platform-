@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Am⚘ty Greens</title>
         <link rel="stylesheet" href="admin-perspective.css"/>
+        <script src="../redirectory/api-client.js" defer></script>
         <script src="../redirectory/organizer.js" defer></script>
     </head>
 <body>
@@ -32,11 +33,30 @@
     <div class="back" data-redirect="Application.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-undo2-icon lucide-undo-2"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg><h3>BACK</h3></div>
     
     <div class="review-title">REVIEW APPLICATION</div>
-    <div class="sponsor-form"></div>
+        <section class="sponsor-form" aria-label="Sponsor application details">
+            <h2 class="review-section-title">Sponsor Information</h2>
+            <dl class="review-fields">
+                <div><dt>Company / Sponsor</dt><dd data-application-field="company">Loading...</dd></div>
+                <div><dt>Representative</dt><dd data-application-field="representative">Loading...</dd></div>
+                <div><dt>Email Address</dt><dd data-application-field="email">Loading...</dd></div>
+                <div><dt>Phone Number</dt><dd data-application-field="phone">Loading...</dd></div>
+                <div><dt>Sponsorship Category</dt><dd data-application-field="category">Loading...</dd></div>
+                <div><dt>Proposed Amount</dt><dd data-application-field="amount">Loading...</dd></div>
+                <div><dt>Application Status</dt><dd data-application-field="status">Loading...</dd></div>
+                <div><dt>Date Submitted</dt><dd data-application-field="submitted">Loading...</dd></div>
+                <div class="review-field-wide"><dt>Proposal Details</dt><dd data-application-field="details">Loading...</dd></div>
+                <div class="review-field-wide"><dt>Budget / Supporting Document</dt><dd data-application-field="budget">Loading...</dd></div>
+            </dl>
+        </section>
     
     <div class="decision">
     <button id="accept" type="button" data-redirect="schedule-availability.html">Accept</button>
     <button id="reject" type="button" data-redirect="Application.html">Reject</button>
     </div>
+        <div class="accepted-state" id="accepted-state" hidden>
+            <span>Accepted</span>
+            <a href="Calendar.html">Check Schedule</a>
+        </div>
+        <div class="rejected-state" id="rejected-state" hidden>Rejected</div>
 
 </body>

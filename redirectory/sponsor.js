@@ -1,8 +1,13 @@
 (() => {
+  const api = window.amityGreensApi;
   const isOrganizerPage = window.location.pathname.includes("/organizer-pov/");
 
   if (isOrganizerPage) {
     return;
+  }
+
+  if (window.location.pathname.includes("/sponsor-pov/") && api) {
+    api.requireSession("../landing-page/landing-page.html", "sponsor");
   }
 
   const avatarStorageKey = "amityGreensSponsorAvatar";
@@ -51,6 +56,41 @@
     if (address) {
       address.textContent = profile.address || " ";
     }
+  };
+
+  const loadApiProfile = async () => {
+    if (!api?.getToken()) {
+      return;
+    }
+
+    const { profile } = await api.request("/profile");
+    const values = [
+      ["account-name", profile?.company_name || ""],
+      ["email", profile?.email || ""],
+      ["website", profile?.website || ""],
+      ["address", profile?.address || ""]
+    ];
+
+    values.forEach(([id, value]) => {
+      const field = document.getElementById(id);
+      if (field) {
+        field.value = value;
+      }
+    });
+
+    const displayValues = [
+      ["profile-account-name", profile?.company_name || " "],
+      ["profile-email", profile?.email || " "],
+      ["profile-website", profile?.website || " "],
+      ["profile-address", profile?.address || " "]
+    ];
+
+    displayValues.forEach(([id, value]) => {
+      const field = document.getElementById(id);
+      if (field) {
+        field.textContent = value;
+      }
+    });
   };
 
   const populateEditForm = () => {
@@ -129,10 +169,12 @@
 
   if (document.getElementById("profile-account-name")) {
     renderProfileValues();
+    loadApiProfile().catch((error) => alert(error.message));
   }
 
   if (document.getElementById("account-name")) {
     populateEditForm();
+    loadApiProfile().catch((error) => alert(error.message));
   }
 
   applyStoredAvatar();
@@ -166,9 +208,34 @@
 
     if (redirectTarget && redirectTarget.classList.contains("save-edit")) {
       saveProfileValues();
+
+      if (api?.getToken()) {
+        event.preventDefault();
+        api.request("/profile", {
+          method: "PUT",
+          body: JSON.stringify({
+            companyName: document.getElementById("account-name")?.value || "",
+            representativeName: document.getElementById("account-name")?.value || "Sponsor",
+            website: document.getElementById("website")?.value || null,
+            address: document.getElementById("address")?.value || null
+          })
+        }).then(() => {
+          window.location.href = new URL(redirectTarget.dataset.redirect, window.location.href).href;
+        }).catch((error) => alert(error.message));
+        return;
+      }
     }
 
     if (!redirectTarget) {
+      return;
+    }
+
+    if (redirectTarget.classList.contains("sign-out") && api) {
+      event.preventDefault();
+      api.request("/auth/logout", { method: "POST" }).catch(() => {}).finally(() => {
+        api.clearSession();
+        window.location.href = "../Authentication/sign-in.html";
+      });
       return;
     }
 
@@ -223,6 +290,26 @@
       closeDeleteModal();
       alert("Account deleted.");
       window.location.href = "../Authentication/sign-in.html";
+    });
+  }
+
+  const sponsorshipForm = document.querySelector(".sponsor-form form");
+
+  if (sponsorshipForm && api) {
+    sponsorshipForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+
+      api.request("/applications", {
+        method: "POST",
+        body: JSON.stringify({
+          category: document.getElementById("category")?.value,
+          details: document.getElementById("details")?.value,
+          budgetReference: document.getElementById("budget")?.files[0]?.name || null
+        })
+      }).then(() => {
+        alert("Sponsorship application submitted.");
+        window.location.href = "frontpage.html";
+      }).catch((error) => alert(error.message));
     });
   }
 

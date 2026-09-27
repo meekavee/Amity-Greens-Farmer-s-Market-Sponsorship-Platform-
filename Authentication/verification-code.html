@@ -6,6 +6,8 @@
     <title>Am⚘ty Greens - Sign In</title>
     <link rel="stylesheet" href="authentication.css"/>
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    <script src="../redirectory/api-client.js" defer></script>
+    <script src="../redirectory/api-client.js" defer></script>
     <script src="../redirectory/authentication.js" defer></script>
 </head>
 <body>
@@ -29,15 +31,16 @@
         <div class="container">
             <div class="back" data-redirect="forgot-password.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-undo2-icon lucide-undo-2"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg><h3>BACK</h3></div>
     
-            <form action="/forgotpassword-destination" method="POST">
-                <h3 class="forgotpass">Forgot Your Password?</h3>
+            <form action="/verify-email" method="POST" class="verification-popup">
+                <h3 class="forgotpass">Verify Your Email</h3>
+                <p id="verification-message">A verification code has been sent to your email address.</p>
             
-            <div class="f-pass">   <label for="code" class="verify">Enter Verification Code<br>
-            <input type="text" id="code" maxlength="6"  required></input><br></label>
+            <div class="f-pass">   <label for="code" class="verify">Enter the 6-digit code sent to your Gmail<br>
+            <input type="text" id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required><br></label>
             </div> 
 
-            <button type="button" data-redirect="verification-code.html" class="resend">Resend</button>
-            <button type="button" data-redirect="change-password.html">Submit</button>
+            <button type="button" class="resend">Resend Code</button>
+            <button type="submit">Verify Code</button>
             </form>
 
              </div>
