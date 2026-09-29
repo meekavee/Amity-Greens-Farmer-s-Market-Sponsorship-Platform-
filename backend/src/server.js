@@ -108,6 +108,7 @@ const requireRole = (...roles) => (request, response, next) => {
 };
 
 const isNonEmptyString = (value) => typeof value === "string" && value.trim().length > 0;
+const getUserRole = (email, role) => normalizeEmail(email) === organizerEmail ? "organizer" : role;
 const isValidDateOnly = (value) => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
@@ -330,7 +331,7 @@ app.post("/api/auth/login", async (request, response, next) => {
     const publicUser = {
       id: user.id,
       email: user.email,
-      role: user.role,
+      role: getUserRole(user.email, user.role),
       emailVerified: Boolean(user.email_verified)
     };
 
@@ -355,7 +356,8 @@ app.get("/api/me", requireAuth, async (request, response, next) => {
       return sendError(response, 404, "User account not found.");
     }
 
-    return response.json({ user: users[0] });
+    const user = users[0];
+    return response.json({ user: { ...user, role: getUserRole(user.email, user.role) } });
   } catch (error) {
     return next(error);
   }
