@@ -230,15 +230,6 @@
       return;
     }
 
-    if (redirectTarget.classList.contains("sign-out") && api) {
-      event.preventDefault();
-      api.request("/auth/logout", { method: "POST" }).catch(() => {}).finally(() => {
-        api.clearSession();
-        window.location.href = "../Authentication/sign-in.html";
-      });
-      return;
-    }
-
     const associatedForm = redirectTarget.form;
 
     if (associatedForm && !associatedForm.checkValidity()) {
