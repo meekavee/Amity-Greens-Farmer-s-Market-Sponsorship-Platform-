@@ -231,30 +231,147 @@
         return;
       }
 
-      reportWindow.opener = null;
-      const reportDocument = reportWindow.document;
-      const reportStyle = reportDocument.createElement("style");
-      reportStyle.textContent = "@page { margin: 18mm; } body { color: #062332; font: 14px Arial, sans-serif; } h1 { border-bottom: 2px solid #bf8d50; padding-bottom: 10px; } p { color: #4d7287; } dl { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; } dl > div { border-bottom: 1px solid #bf8d50; padding-bottom: 10px; } dt { color: #4d7287; font-weight: bold; margin-bottom: 5px; } dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; } .wide { grid-column: 1 / -1; } @media print { body { print-color-adjust: exact; } }";
-      reportDocument.head.append(reportStyle);
+      const companyName = reviewPanel.querySelector('[data-application-field="company"]')?.textContent.trim() || "Sponsor";
+      const representativeName = reviewPanel.querySelector('[data-application-field="representative"]')?.textContent.trim() || "Representative Name";
+      const emailAddress = reviewPanel.querySelector('[data-application-field="email"]')?.textContent.trim() || "Email";
+      const phoneNumber = reviewPanel.querySelector('[data-application-field="phone"]')?.textContent.trim() || "Phone Number";
+      const category = reviewPanel.querySelector('[data-application-field="category"]')?.textContent.trim() || "Category";
+      const amount = reviewPanel.querySelector('[data-application-field="amount"]')?.textContent.trim() || "Budget";
+      const details = reviewPanel.querySelector('[data-application-field="details"]')?.textContent.trim() || "Details";
+      const submitted = reviewPanel.querySelector('[data-application-field="submitted"]')?.textContent.trim() || "10/05/26";
 
-      const heading = reportDocument.createElement("h1");
-      heading.textContent = "Amity Greens - Form Report";
-      const generatedAt = reportDocument.createElement("p");
-      generatedAt.textContent = `Generated ${new Date().toLocaleString()}`;
-      const reportFields = reportDocument.createElement("dl");
+      const template = `
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8" />
+          <title>AMITY GREENS</title>
+          <style>
+            html, body {
+              margin: 0;
+              padding: 0;
+              background: #e8e8e8;
+              color: #0a3d4d;
+              font-family: Arial, Helvetica, sans-serif;
+            }
+            body {
+              display: flex;
+              justify-content: center;
+              align-items: flex-start;
+              padding: 0;
+            }
+            .page {
+              width: 330px;
+              min-height: 500px;
+              background: #f3efe8;
+              border-left: 26px solid #0a3d4d;
+              box-sizing: border-box;
+              padding: 0;
+              margin: 0;
+            }
+            .content {
+              padding: 28px 22px 20px 25px;
+            }
+            .brand {
+              margin: 0;
+              font-size: 28px;
+              line-height: 1.15;
+              font-weight: 700;
+              color: #0a3d4d;
+              letter-spacing: 0.02em;
+            }
+            .meta {
+              margin: 0;
+              font-size: 12px;
+              color: #0a3d4d;
+              line-height: 1.3;
+            }
+            .divider {
+              border: 0;
+              border-top: 2px solid #d9a25f;
+              margin: 16px 0 12px 0;
+            }
+            .field {
+              margin: 0 0 12px 0;
+            }
+            .field-label {
+              display: block;
+              font-size: 13px;
+              font-weight: 700;
+              color: #0a3d4d;
+              margin-bottom: 2px;
+            }
+            .field-label.small {
+              font-size: 7px;
+            }
+            .field-value {
+              display: block;
+              font-size: 12px;
+              line-height: 1.35;
+              color: #0a3d4d;
+            }
+            @media print {
+              body {
+                background: white;
+              }
+              .page {
+                width: 100%;
+                min-height: auto;
+                border-left: 26px solid #0a3d4d;
+              }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="page">
+            <div class="content">
+              <h1 class="brand">AMITY GREENS</h1>
+              <p class="meta">amitygreens.org@gmail.com</p>
+              <p class="meta">09XX-XXX-XXXX</p>
 
-      reviewPanel.querySelectorAll(".review-fields > div").forEach((field) => {
-        const reportField = reportDocument.createElement("div");
-        const label = reportDocument.createElement("dt");
-        const value = reportDocument.createElement("dd");
-        label.textContent = field.querySelector("dt")?.textContent || "";
-        value.textContent = field.querySelector("dd")?.textContent || "Not provided";
-        if (field.classList.contains("review-field-wide")) reportField.className = "wide";
-        reportField.append(label, value);
-        reportFields.append(reportField);
-      });
+              <hr class="divider" />
 
-      reportDocument.body.replaceChildren(heading, generatedAt, reportFields);
+              <div class="field">
+                <span class="field-value">${submitted}</span>
+              </div>
+
+              <div class="field">
+                <span class="field-value">${companyName}</span>
+              </div>
+
+              <div class="field">
+                <span class="field-value">${representativeName}</span>
+              </div>
+
+              <div class="field">
+                <span class="field-value">${emailAddress}</span>
+              </div>
+
+              <div class="field">
+                <span class="field-value">${phoneNumber}</span>
+              </div>
+
+              <div class="field" style="margin-top: 20px;">
+                <span class="field-label small">Sponsorship Category</span>
+                <span class="field-value">${category}</span>
+              </div>
+
+              <div class="field" style="margin-top: 20px;">
+                <span class="field-label small">Proposed Budget</span>
+                <span class="field-value">${amount}</span>
+              </div>
+
+              <div class="field" style="margin-top: 20px;">
+                <span class="field-value">${details}</span>
+              </div>
+            </div>
+          </div>
+        </body>
+        </html>
+      `;
+
+      reportWindow.document.write(template);
+      reportWindow.document.close();
       reportWindow.requestAnimationFrame(() => {
         reportWindow.focus();
         reportWindow.print();
@@ -262,26 +379,148 @@
     });
 
     exportFileButton?.addEventListener("click", () => {
-      const csvCell = (value) => {
-        const safeValue = /^[\t\r ]*[=+@-]/.test(value) ? `'${value}` : value;
-        return `"${safeValue.replace(/"/g, '""')}"`;
-      };
-      const rows = [["Field", "Value"]];
+      const companyName = reviewPanel.querySelector('[data-application-field="company"]')?.textContent.trim() || "Sponsor";
+      const representativeName = reviewPanel.querySelector('[data-application-field="representative"]')?.textContent.trim() || "Representative Name";
+      const emailAddress = reviewPanel.querySelector('[data-application-field="email"]')?.textContent.trim() || "amitygreens.org@gmail.com";
+      const phoneNumber = reviewPanel.querySelector('[data-application-field="phone"]')?.textContent.trim() || "09XX-XXX-XXXX";
+      const category = reviewPanel.querySelector('[data-application-field="category"]')?.textContent.trim() || "Category";
+      const amount = reviewPanel.querySelector('[data-application-field="amount"]')?.textContent.trim() || "Budget";
+      const details = reviewPanel.querySelector('[data-application-field="details"]')?.textContent.trim() || "Details";
+      const submitted = reviewPanel.querySelector('[data-application-field="submitted"]')?.textContent.trim() || "10/05/26";
 
-      reviewPanel.querySelectorAll(".review-fields > div").forEach((field) => {
-        rows.push([
-          field.querySelector("dt")?.textContent || "",
-          field.querySelector("dd")?.textContent || "Not provided"
-        ]);
-      });
+      const template = `
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8" />
+          <title>AMITY GREENS</title>
+          <style>
+            html, body {
+              margin: 0;
+              padding: 0;
+              background: #e8e8e8;
+              color: #0a3d4d;
+              font-family: Arial, Helvetica, sans-serif;
+            }
+            body {
+              display: flex;
+              justify-content: center;
+              align-items: flex-start;
+              padding: 0;
+            }
+            .page {
+              width: 330px;
+              min-height: 500px;
+              background: #f3efe8;
+              border-left: 26px solid #0a3d4d;
+              box-sizing: border-box;
+              padding: 0;
+              margin: 0;
+            }
+            .content {
+              padding: 28px 22px 20px 25px;
+            }
+            .brand {
+              margin: 0;
+              font-size: 18px;
+              line-height: 1.15;
+              font-weight: 700;
+              color: #0a3d4d;
+              letter-spacing: 0.02em;
+            }
+            .meta {
+              margin: 0;
+              font-size: 10px;
+              color: #0a3d4d;
+              line-height: 1.3;
+            }
+            .divider {
+              border: 0;
+              border-top: 2px solid #d9a25f;
+              margin: 16px 0 12px 0;
+            }
+            .field {
+              margin: 0;
+            }
+            .field-label {
+              display: block;
+              font-size: 13px;
+              font-weight: 700;
+              color: #0a3d4d;
+              margin-bottom: 2px;
+            }
+            .field-label.small {
+              font-size: 7px;
+            }
+            .field-value {
+              display: block;
+              font-size: 10px;
+              line-height: 1.2;
+              color: #0a3d4d;
+            }
+            @media print {
+              body { background: white; }
+              .page {
+                width: 100%;
+                min-height: auto;
+                border-left: 26px solid #0a3d4d;
+              }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="page">
+            <div class="content">
+              <h1 class="brand">AMITY GREENS</h1>
+              <p class="meta">amitygreens.org@gmail.com</p>
+              <p class="meta">09XX-XXX-XXXX</p>
 
-      const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
-      const companyName = reviewPanel.querySelector('[data-application-field="company"]')?.textContent.trim() || "application";
-      const filename = `${companyName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "application"}-report.csv`;
-      const downloadUrl = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+              <hr class="divider" />
+
+              <div class="field">
+                <span class="field-value">${submitted}</span>
+              </div>
+
+              <div class="field">
+                <span class="field-value">${companyName}</span>
+              </div>
+
+              <div class="field">
+                <span class="field-value">${representativeName}</span>
+              </div>
+
+              <div class="field">
+                <span class="field-value">${emailAddress}</span>
+              </div>
+
+              <div class="field">
+                <span class="field-value">${phoneNumber}</span>
+              </div>
+
+              <div class="field" style="margin-top: 20px;">
+                <span class="field-label small">Sponsorship Category</span>
+                <span class="field-value">${category}</span>
+              </div>
+
+              <div class="field" style="margin-top: 10px;">
+                <span class="field-label small">Proposed Budget</span>
+                <span class="field-value">${amount}</span>
+              </div>
+
+              <div class="field" style="margin-top: 20px;">
+                <span class="field-value">${details}</span>
+              </div>
+            </div>
+          </div>
+        </body>
+        </html>
+      `;
+
+      const exportFilename = `${(companyName || "sponsor").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sponsor"}-report.html`;
+      const downloadUrl = URL.createObjectURL(new Blob([template], { type: "text/html;charset=utf-8" }));
       const downloadLink = document.createElement("a");
       downloadLink.href = downloadUrl;
-      downloadLink.download = filename;
+      downloadLink.download = exportFilename;
       document.body.append(downloadLink);
       downloadLink.click();
       downloadLink.remove();
