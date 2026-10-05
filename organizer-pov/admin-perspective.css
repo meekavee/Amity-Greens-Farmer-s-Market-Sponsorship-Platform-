@@ -188,19 +188,31 @@ body{
 .bysponsor-budget {
   box-sizing: border-box;
   width: 500px;
-  height: 100px;
+  min-height: 100px;
   flex-shrink: 0;
-  padding-left: 10px;
+  padding: 0 10px;
   border: 2px solid #4d7287;
   border-radius: 35px;
   color: #062332;
   background-color: antiquewhite;
-  transition: height 0.35s ease;
 }
 
 .bysponsor-budget:hover {
   max-height: 500px;
-  height: 300px;
+  overflow-y: auto;
+}
+
+.overall-budget p {
+  margin-top: 0;
+}
+
+#sponsor-budget-list {
+  margin: 0 0 14px;
+  padding-left: 20px;
+}
+
+#sponsor-budget-list li + li {
+  margin-top: 8px;
 }
 
 
@@ -324,14 +336,23 @@ body{
 .application-decision {
   font-weight: bold;
   white-space: nowrap;
+  border-radius: 7px;
+  padding: 8px 0;
+  vertical-align: middle;
+  text-align: center;
+  border-bottom: 0.5px solid #bf8d50;
 }
 
 .application-decision[data-status="approved"] {
-  color: #155b3e;
+  color: white;
+  background-color: rgba(46, 125, 50, 0.6);
+  border-bottom: 0.5px solid #bf8d50;
 }
 
 .application-decision[data-status="rejected"] {
-  color: #9a1a1a;
+  color: white;
+  background-color: rgba(198, 40, 40, 0.6);
+  border-bottom: 0.5px solid #bf8d50;
 }
 
 table .date {
@@ -864,6 +885,38 @@ table .date {
   background-color: #062332;
 }
 
+.review-export-actions {
+  position: absolute;
+  top: 6.68dvw;
+  right: 3%;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.review-export-actions button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid #062332;
+  border-radius: 6px;
+  background-color: #093349;
+  color: white;
+  cursor: pointer;
+}
+
+.review-export-actions button:hover {
+  background-color: #062332;
+}
+
+.review-export-actions svg {
+  width: 20px;
+  height: 20px;
+}
+
 .review-title {
   text-align: center;
   font-weight: bold;
@@ -921,6 +974,40 @@ table .date {
 
 .review-fields .review-field-wide {
   grid-column: 1 / -1;
+}
+
+.sponsor-form.is-loading .review-fields dd {
+  color: transparent;
+  font-size: 0;
+  line-height: 1.45;
+}
+
+.sponsor-form.is-loading .review-fields dd::after {
+  content: "";
+  display: block;
+  width: 72%;
+  height: 1em;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #e2cfb5 25%, #f7e6ce 50%, #e2cfb5 75%);
+  background-size: 200% 100%;
+  animation: review-skeleton-shimmer 1.35s linear infinite;
+}
+
+.sponsor-form.is-loading .review-fields .review-field-wide dd::after {
+  width: 100%;
+  height: 3.2em;
+}
+
+@keyframes review-skeleton-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sponsor-form.is-loading .review-fields dd::after {
+    animation: none;
+  }
 }
 
 @media (max-width: 700px) {
@@ -1002,7 +1089,7 @@ table .date {
 .rejected-state {
   width: fit-content;
   margin: 20px auto;
-  padding: 10px 16px;
+  padding: 10px 10px;
   border: 1px solid #9a1a1a;
   border-radius: 6px;
   color: #9a1a1a;

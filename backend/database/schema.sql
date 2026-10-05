@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS sponsorship_applications (
   details TEXT NOT NULL,
   proposed_amount DECIMAL(12, 2) NULL,
   budget_reference VARCHAR(500) NULL,
-  status ENUM('pending', 'approved', 'rejected', 'returned') NOT NULL DEFAULT 'pending',
+  status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
   submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

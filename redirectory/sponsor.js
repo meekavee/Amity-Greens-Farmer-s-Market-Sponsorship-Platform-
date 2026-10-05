@@ -179,6 +179,68 @@
 
   applyStoredAvatar();
 
+  const notificationBell = document.querySelector(".notif");
+
+  if (notificationBell) {
+    const notificationPopup = document.createElement("section");
+    notificationPopup.id = "notification-popup";
+    notificationPopup.className = "notification-popup";
+    notificationPopup.hidden = true;
+    notificationPopup.setAttribute("aria-labelledby", "notification-popup-title");
+    notificationPopup.setAttribute("aria-live", "polite");
+
+    const notificationTitle = document.createElement("h2");
+    notificationTitle.id = "notification-popup-title";
+    notificationTitle.textContent = "Notifications";
+
+    const emptyState = document.createElement("p");
+    emptyState.textContent = "You're all caught up. New notifications will appear here.";
+
+    notificationPopup.append(notificationTitle, emptyState);
+    const notificationAnchor = document.createElement("div");
+    notificationAnchor.className = "notification-anchor";
+    notificationBell.parentElement.insertBefore(notificationAnchor, notificationBell);
+    notificationAnchor.append(notificationBell, notificationPopup);
+    notificationBell.setAttribute("role", "button");
+    notificationBell.setAttribute("tabindex", "0");
+    notificationBell.setAttribute("aria-label", "Notifications");
+    notificationBell.setAttribute("aria-haspopup", "true");
+    notificationBell.setAttribute("aria-expanded", "false");
+    notificationBell.setAttribute("aria-controls", notificationPopup.id);
+
+    const setNotificationPopupOpen = (isOpen) => {
+      notificationPopup.hidden = !isOpen;
+      notificationBell.setAttribute("aria-expanded", String(isOpen));
+    };
+
+    const toggleNotificationPopup = () => {
+      setNotificationPopupOpen(notificationPopup.hidden);
+    };
+
+    notificationBell.addEventListener("click", toggleNotificationPopup);
+    notificationBell.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggleNotificationPopup();
+      }
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!notificationPopup.hidden &&
+          !notificationPopup.contains(event.target) &&
+          !notificationBell.contains(event.target)) {
+        setNotificationPopupOpen(false);
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !notificationPopup.hidden) {
+        setNotificationPopupOpen(false);
+        notificationBell.focus();
+      }
+    });
+  }
+
   const detailsTextarea = document.getElementById("details");
 
   if (detailsTextarea) {
@@ -295,6 +357,9 @@
         body: JSON.stringify({
           category: document.getElementById("category")?.value,
           details: document.getElementById("details")?.value,
+          proposedAmount: document.getElementById("proposed-amount")?.value
+            ? Number(document.getElementById("proposed-amount").value)
+            : null,
           budgetReference: document.getElementById("budget")?.files[0]?.name || null
         })
       }).then(() => {

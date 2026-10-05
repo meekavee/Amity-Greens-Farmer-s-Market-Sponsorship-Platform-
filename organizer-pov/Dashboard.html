@@ -38,8 +38,14 @@
         </div>
 
         <div class="budget">
-            <div class="overall-budget"><h2>Overall Budget for [DATE]</h2></div>
-            <div class="bysponsor-budget"><h2>Budget by Sponsor</h2></div>
+            <div class="overall-budget">
+                <h2 id="overall-budget-title">Proposed Budget</h2>
+                <p id="overall-budget-total" aria-live="polite">Loading budget data...</p>
+            </div>
+            <div class="bysponsor-budget">
+                <h2>Budget by Sponsor</h2>
+                <ul id="sponsor-budget-list" aria-live="polite"></ul>
+            </div>
         </div>
 </section>
 

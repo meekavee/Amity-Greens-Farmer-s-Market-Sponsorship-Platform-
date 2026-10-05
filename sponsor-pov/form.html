@@ -55,8 +55,11 @@
   <label for="details">⸙ Details</label>
   <textarea id="details" required></textarea>
 
+ <label for="proposed-amount">⸙ Proposed Sponsorship Amount (PHP)</label>
+ <input id="proposed-amount" type="number" min="0" max="9999999999.99" step="0.01" inputmode="decimal" placeholder="Leave blank if not applicable">
+
  <label for="budget">⸙ Budget Outline</label>
- <input id="budget" required type="file" accept="image/png, image/jpeg, image/webp, <input type="file" accept=".html, .pdf, .doc, .docx, .xls, .xlsx"></input>
+ <input id="budget" required type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp">
 </div>
 </section>
 <button class="submit" type="submit" data-redirect="frontpage.html">Submit</button>

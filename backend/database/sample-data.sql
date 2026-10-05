@@ -48,7 +48,7 @@ CREATE TEMPORARY TABLE sample_application_fixtures (
   category VARCHAR(100) NOT NULL,
   details TEXT NOT NULL,
   proposed_amount DECIMAL(12, 2) NULL,
-  status ENUM('pending', 'approved', 'rejected', 'returned') NOT NULL
+  status ENUM('pending', 'approved', 'rejected') NOT NULL
 );
 
 INSERT INTO sample_application_fixtures
@@ -59,19 +59,19 @@ VALUES
   ('SAMPLE-003', 'demo.sponsor.02@example.invalid', 'In-Kind', '[SAMPLE-003] Reusable crates and weighing scales for vendor booths.', 1200.00, 'pending'),
   ('SAMPLE-004', 'demo.sponsor.02@example.invalid', 'Financial', '[SAMPLE-004] Seasonal market-day grant with a clear activity budget.', 4000.00, 'approved'),
   ('SAMPLE-005', 'demo.sponsor.03@example.invalid', 'Financial', '[SAMPLE-005] Supports a community produce voucher table.', 1800.00, 'rejected'),
-  ('SAMPLE-006', 'demo.sponsor.03@example.invalid', 'In-Kind', '[SAMPLE-006] Donates insulated bags for safe food transport.', 950.00, 'returned'),
+  ('SAMPLE-006', 'demo.sponsor.03@example.invalid', 'In-Kind', '[SAMPLE-006] Donates insulated bags for safe food transport.', 950.00, 'pending'),
   ('SAMPLE-007', 'demo.sponsor.04@example.invalid', 'Promotional', '[SAMPLE-007] Provides tasting vouchers and a market cooking demo.', 750.00, 'pending'),
   ('SAMPLE-008', 'demo.sponsor.04@example.invalid', 'Financial', '[SAMPLE-008] Funds accessible seating and shade at the market.', 3200.00, 'approved'),
   ('SAMPLE-009', 'demo.sponsor.05@example.invalid', 'In-Kind', '[SAMPLE-009] Supplies chilled storage containers for dairy vendors.', 1400.00, 'rejected'),
-  ('SAMPLE-010', 'demo.sponsor.05@example.invalid', 'Promotional', '[SAMPLE-010] Offers family nutrition handouts at two market dates.', 500.00, 'returned'),
+  ('SAMPLE-010', 'demo.sponsor.05@example.invalid', 'Promotional', '[SAMPLE-010] Offers family nutrition handouts at two market dates.', 500.00, 'pending'),
   ('SAMPLE-011', 'demo.sponsor.06@example.invalid', 'In-Kind', '[SAMPLE-011] Donates native seedlings for a grower education booth.', 1100.00, 'pending'),
   ('SAMPLE-012', 'demo.sponsor.06@example.invalid', 'Financial', '[SAMPLE-012] Supports a seed-saving workshop for local growers.', 2100.00, 'approved'),
   ('SAMPLE-013', 'demo.sponsor.07@example.invalid', 'Financial', '[SAMPLE-013] Funds fee waivers for first-time market vendors.', 5000.00, 'rejected'),
-  ('SAMPLE-014', 'demo.sponsor.07@example.invalid', 'Promotional', '[SAMPLE-014] Provides financial-literacy activity materials.', 450.00, 'returned'),
+  ('SAMPLE-014', 'demo.sponsor.07@example.invalid', 'Promotional', '[SAMPLE-014] Provides financial-literacy activity materials.', 450.00, 'pending'),
   ('SAMPLE-015', 'demo.sponsor.08@example.invalid', 'In-Kind', '[SAMPLE-015] Supplies refill stations and reusable cups.', 1600.00, 'pending'),
   ('SAMPLE-016', 'demo.sponsor.08@example.invalid', 'Financial', '[SAMPLE-016] Supports market waste reduction and recycling stations.', 2800.00, 'approved'),
   ('SAMPLE-017', 'demo.sponsor.09@example.invalid', 'In-Kind', '[SAMPLE-017] Provides bread samples for a local-food showcase.', 700.00, 'rejected'),
-  ('SAMPLE-018', 'demo.sponsor.09@example.invalid', 'Financial', '[SAMPLE-018] Supports a baking demonstration using market grains.', 1300.00, 'returned'),
+  ('SAMPLE-018', 'demo.sponsor.09@example.invalid', 'Financial', '[SAMPLE-018] Supports a baking demonstration using market grains.', 1300.00, 'pending'),
   ('SAMPLE-019', 'demo.sponsor.10@example.invalid', 'Media', '[SAMPLE-019] Covers the opening market day and interviews vendors.', 900.00, 'pending'),
   ('SAMPLE-020', 'demo.sponsor.10@example.invalid', 'Media', '[SAMPLE-020] Produces a short audio feature on seasonal growers.', 1500.00, 'approved');
 

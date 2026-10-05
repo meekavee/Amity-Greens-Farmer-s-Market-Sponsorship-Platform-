@@ -428,6 +428,22 @@ app.post("/api/applications", requireAuth, requireRole("sponsor"), async (reques
       return sendError(response, 400, "Category and details are required.");
     }
 
+    if (proposedAmount !== null && (
+      typeof proposedAmount !== "number"
+      || !Number.isFinite(proposedAmount)
+      || proposedAmount < 0
+      || proposedAmount > 9999999999.99
+    )) {
+      return sendError(response, 400, "Proposed amount must be a non-negative amount with at most 10 integer digits.");
+    }
+
+    if (budgetReference !== null && (
+      typeof budgetReference !== "string"
+      || budgetReference.length > 500
+    )) {
+      return sendError(response, 400, "Budget plan filename must be 500 characters or fewer.");
+    }
+
     const [result] = await pool.execute(
       `INSERT INTO sponsorship_applications
         (sponsor_id, category, details, proposed_amount, budget_reference)
@@ -458,7 +474,7 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     const submittedOn = typeof request.query.submittedOn === "string" ? request.query.submittedOn : "";
     const page = Number(request.query.page || 1);
     const pageSize = Number(request.query.pageSize || 20);
-    const allowedStatuses = ["pending", "approved", "rejected", "returned"];
+    const allowedStatuses = ["pending", "approved", "rejected"];
 
     if (!Number.isSafeInteger(page) || page < 1 || page > 1000000
       || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
@@ -466,7 +482,7 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     }
 
     if (status && !allowedStatuses.includes(status)) {
-      return sendError(response, 400, "Status must be pending, approved, rejected, or returned.");
+      return sendError(response, 400, "Status must be pending, approved, or rejected.");
     }
 
     if (search.length > 100) {
@@ -579,10 +595,10 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
 
   try {
     const { status, remarks = null } = request.body;
-    const allowedStatuses = ["approved", "rejected", "returned"];
+    const allowedStatuses = ["approved", "rejected"];
 
     if (!allowedStatuses.includes(status)) {
-      return sendError(response, 400, "Status must be approved, rejected, or returned.");
+      return sendError(response, 400, "Status must be approved or rejected.");
     }
 
     await connection.beginTransaction();

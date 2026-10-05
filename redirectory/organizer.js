@@ -5,6 +5,77 @@
     api.requireSession("../landing-page/landing-page.html", "organizer");
   }
 
+  const dashboardBudgetTotal = document.getElementById("overall-budget-total");
+  const sponsorBudgetList = document.getElementById("sponsor-budget-list");
+
+  if (dashboardBudgetTotal && sponsorBudgetList && api?.getToken()) {
+    const loadDashboardBudgets = async () => {
+      const pageSize = 100;
+      const firstPage = await api.request(`/applications?page=1&pageSize=${pageSize}`);
+      const applications = [...firstPage.applications];
+
+      for (let page = 2; page <= firstPage.pagination.totalPages; page += 1) {
+        const result = await api.request(`/applications?page=${page}&pageSize=${pageSize}`);
+        applications.push(...result.applications);
+      }
+
+      const now = new Date();
+      const currentMonth = now.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+      const monthApplications = applications.filter((application) => {
+        const submittedAt = new Date(application.submitted_at);
+        return submittedAt.getFullYear() === now.getFullYear()
+          && submittedAt.getMonth() === now.getMonth();
+      });
+      const currency = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
+      const total = monthApplications.reduce(
+        (sum, application) => sum + (application.proposed_amount == null ? 0 : Number(application.proposed_amount)),
+        0
+      );
+      const sponsorBudgets = new Map();
+
+      monthApplications.forEach((application) => {
+        const sponsor = application.company_name || application.representative_name || application.sponsor_email;
+        if (!sponsorBudgets.has(sponsor)) {
+          sponsorBudgets.set(sponsor, { amount: 0, hasAmount: false, plans: [] });
+        }
+
+        const sponsorBudget = sponsorBudgets.get(sponsor);
+        if (application.proposed_amount != null) {
+          sponsorBudget.amount += Number(application.proposed_amount);
+          sponsorBudget.hasAmount = true;
+        }
+        if (application.budget_reference) {
+          sponsorBudget.plans.push(application.budget_reference);
+        }
+      });
+
+      const title = document.getElementById("overall-budget-title");
+      if (title) title.textContent = `Proposed Budget for ${currentMonth}`;
+      dashboardBudgetTotal.textContent = `${currency.format(total)} across ${monthApplications.length} application${monthApplications.length === 1 ? "" : "s"} this month`;
+      sponsorBudgetList.replaceChildren();
+
+      if (sponsorBudgets.size === 0) {
+        const emptyMessage = document.createElement("li");
+        emptyMessage.textContent = "No applications submitted this month.";
+        sponsorBudgetList.append(emptyMessage);
+        return;
+      }
+
+      sponsorBudgets.forEach((budget, sponsor) => {
+        const item = document.createElement("li");
+        const amount = budget.hasAmount ? currency.format(budget.amount) : "Amount not provided";
+        const plans = budget.plans.length > 0 ? budget.plans.join(", ") : "No budget plan attached";
+        item.textContent = `${sponsor}: ${amount} — Budget plan: ${plans}`;
+        sponsorBudgetList.append(item);
+      });
+    };
+
+    loadDashboardBudgets().catch((error) => {
+      dashboardBudgetTotal.textContent = `Could not load budget data: ${error.message}`;
+      sponsorBudgetList.replaceChildren();
+    });
+  }
+
   document.addEventListener("click", (event) => {
     const redirectTarget = event.target.closest("[data-redirect], .review");
 
@@ -79,13 +150,14 @@
           statusCell.className = "application-decision";
           statusCell.dataset.status = application.status;
           if (application.status === "approved") {
-            statusCell.textContent = "\u2713 Accepted";
+            statusCell.textContent = "Accepted";
             statusCell.setAttribute("aria-label", "Accepted");
           } else if (application.status === "rejected") {
-            statusCell.textContent = "\u2715 Rejected";
+            statusCell.textContent = "Rejected";
             statusCell.setAttribute("aria-label", "Rejected");
           } else {
-            statusCell.textContent = application.status === "returned" ? "Returned" : "Pending";
+            statusCell.textContent = "Pending";
+            statusCell.setAttribute("aria-label", "Pending");
           }
           reviewButton.className = "review";
           reviewButton.type = "button";
@@ -144,8 +216,80 @@
     const decisionPanel = document.querySelector(".decision");
     const acceptedState = document.getElementById("accepted-state");
     const rejectedState = document.getElementById("rejected-state");
+    const formReportButton = document.querySelector('.review-export-actions button[title="Form Report"]');
+    const exportFileButton = document.querySelector('.review-export-actions button[title="Export file"]');
+    const clearReviewLoading = () => {
+      reviewPanel.classList.remove("is-loading");
+      reviewPanel.setAttribute("aria-busy", "false");
+    };
+
+    formReportButton?.addEventListener("click", () => {
+      const reportWindow = window.open("", "_blank");
+
+      if (!reportWindow) {
+        alert("Allow pop-ups to open the form report.");
+        return;
+      }
+
+      reportWindow.opener = null;
+      const reportDocument = reportWindow.document;
+      const reportStyle = reportDocument.createElement("style");
+      reportStyle.textContent = "@page { margin: 18mm; } body { color: #062332; font: 14px Arial, sans-serif; } h1 { border-bottom: 2px solid #bf8d50; padding-bottom: 10px; } p { color: #4d7287; } dl { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; } dl > div { border-bottom: 1px solid #bf8d50; padding-bottom: 10px; } dt { color: #4d7287; font-weight: bold; margin-bottom: 5px; } dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; } .wide { grid-column: 1 / -1; } @media print { body { print-color-adjust: exact; } }";
+      reportDocument.head.append(reportStyle);
+
+      const heading = reportDocument.createElement("h1");
+      heading.textContent = "Amity Greens - Form Report";
+      const generatedAt = reportDocument.createElement("p");
+      generatedAt.textContent = `Generated ${new Date().toLocaleString()}`;
+      const reportFields = reportDocument.createElement("dl");
+
+      reviewPanel.querySelectorAll(".review-fields > div").forEach((field) => {
+        const reportField = reportDocument.createElement("div");
+        const label = reportDocument.createElement("dt");
+        const value = reportDocument.createElement("dd");
+        label.textContent = field.querySelector("dt")?.textContent || "";
+        value.textContent = field.querySelector("dd")?.textContent || "Not provided";
+        if (field.classList.contains("review-field-wide")) reportField.className = "wide";
+        reportField.append(label, value);
+        reportFields.append(reportField);
+      });
+
+      reportDocument.body.replaceChildren(heading, generatedAt, reportFields);
+      reportWindow.requestAnimationFrame(() => {
+        reportWindow.focus();
+        reportWindow.print();
+      });
+    });
+
+    exportFileButton?.addEventListener("click", () => {
+      const csvCell = (value) => {
+        const safeValue = /^[\t\r ]*[=+@-]/.test(value) ? `'${value}` : value;
+        return `"${safeValue.replace(/"/g, '""')}"`;
+      };
+      const rows = [["Field", "Value"]];
+
+      reviewPanel.querySelectorAll(".review-fields > div").forEach((field) => {
+        rows.push([
+          field.querySelector("dt")?.textContent || "",
+          field.querySelector("dd")?.textContent || "Not provided"
+        ]);
+      });
+
+      const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+      const companyName = reviewPanel.querySelector('[data-application-field="company"]')?.textContent.trim() || "application";
+      const filename = `${companyName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "application"}-report.csv`;
+      const downloadUrl = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const downloadLink = document.createElement("a");
+      downloadLink.href = downloadUrl;
+      downloadLink.download = filename;
+      document.body.append(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    });
 
     if (!applicationId) {
+      clearReviewLoading();
       reviewPanel.textContent = "Select an application from the applications list to review its submission.";
     } else {
       api.request(`/applications/${encodeURIComponent(applicationId)}`).then(({ application }) => {
@@ -155,10 +299,13 @@
         setField("phone", application.sponsor_phone);
         setField("category", application.category);
         setField("amount", application.proposed_amount == null ? "Not specified" : new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(Number(application.proposed_amount)));
-        setField("status", application.status);
+        setField("status", application.status === "approved" || application.status === "rejected"
+          ? application.status
+          : "pending");
         setField("submitted", new Date(application.submitted_at).toLocaleDateString());
         setField("details", application.details);
         setField("budget", application.budget_reference);
+        clearReviewLoading();
 
         if (application.status === "approved" || application.status === "rejected") {
           if (decisionPanel) decisionPanel.hidden = true;
@@ -166,6 +313,7 @@
           if (rejectedState) rejectedState.hidden = application.status !== "rejected";
         }
       }).catch((error) => {
+        clearReviewLoading();
         reviewPanel.textContent = error.message;
       });
     }
