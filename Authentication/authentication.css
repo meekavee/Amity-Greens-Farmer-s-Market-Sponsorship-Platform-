@@ -357,6 +357,10 @@ form a:hover {
   height: 20px;
 }
 
+.verification-back {
+  margin: 0 0 20px;
+}
+
 .back:hover{
   background-color: #062332;
 }
