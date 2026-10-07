@@ -10,62 +10,50 @@
 
   if (dashboardBudgetTotal && sponsorBudgetList && api?.getToken()) {
     const loadDashboardBudgets = async () => {
-      const pageSize = 100;
-      const firstPage = await api.request(`/applications?page=1&pageSize=${pageSize}`);
-      const applications = [...firstPage.applications];
-
-      for (let page = 2; page <= firstPage.pagination.totalPages; page += 1) {
-        const result = await api.request(`/applications?page=${page}&pageSize=${pageSize}`);
-        applications.push(...result.applications);
-      }
-
-      const now = new Date();
-      const currentMonth = now.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-      const monthApplications = applications.filter((application) => {
-        const submittedAt = new Date(application.submitted_at);
-        return submittedAt.getFullYear() === now.getFullYear()
-          && submittedAt.getMonth() === now.getMonth();
-      });
-      const currency = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
-      const total = monthApplications.reduce(
-        (sum, application) => sum + (application.proposed_amount == null ? 0 : Number(application.proposed_amount)),
-        0
+      const { balance, transactions } = await api.request("/budget/transactions");
+      const today = new Date();
+      const todayKey = [
+        today.getFullYear(),
+        String(today.getMonth() + 1).padStart(2, "0"),
+        String(today.getDate()).padStart(2, "0")
+      ].join("-");
+      const activeApprovedBudgets = transactions.filter((transaction) =>
+        transaction.approval_status === "approved" && transaction.end_date >= todayKey
       );
+      const currencyAmount = new Intl.NumberFormat("en-PH", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      const formatPeso = (amount) => `₱${currencyAmount.format(Number(amount))}`;
       const sponsorBudgets = new Map();
 
-      monthApplications.forEach((application) => {
-        const sponsor = application.company_name || application.representative_name || application.sponsor_email;
+      activeApprovedBudgets.forEach((transaction) => {
+        const sponsor = transaction.sponsor_name;
         if (!sponsorBudgets.has(sponsor)) {
-          sponsorBudgets.set(sponsor, { amount: 0, hasAmount: false, plans: [] });
+          sponsorBudgets.set(sponsor, { amount: 0, plans: [] });
         }
 
         const sponsorBudget = sponsorBudgets.get(sponsor);
-        if (application.proposed_amount != null) {
-          sponsorBudget.amount += Number(application.proposed_amount);
-          sponsorBudget.hasAmount = true;
-        }
-        if (application.budget_reference) {
-          sponsorBudget.plans.push(application.budget_reference);
-        }
+        sponsorBudget.amount += Number(transaction.amount);
+        sponsorBudget.plans.push(transaction);
       });
 
       const title = document.getElementById("overall-budget-title");
-      if (title) title.textContent = `Proposed Budget for ${currentMonth}`;
-      dashboardBudgetTotal.textContent = `${currency.format(total)} across ${monthApplications.length} application${monthApplications.length === 1 ? "" : "s"} this month`;
+      if (title) title.textContent = "Current Budget Balance";
+      dashboardBudgetTotal.textContent = formatPeso(balance);
       sponsorBudgetList.replaceChildren();
 
       if (sponsorBudgets.size === 0) {
         const emptyMessage = document.createElement("li");
-        emptyMessage.textContent = "No applications submitted this month.";
+        emptyMessage.textContent = "No approved budgets with upcoming end dates.";
         sponsorBudgetList.append(emptyMessage);
         return;
       }
 
       sponsorBudgets.forEach((budget, sponsor) => {
         const item = document.createElement("li");
-        const amount = budget.hasAmount ? currency.format(budget.amount) : "Amount not provided";
-        const plans = budget.plans.length > 0 ? budget.plans.join(", ") : "No budget plan attached";
-        item.textContent = `${sponsor}: ${amount} — Budget plan: ${plans}`;
+        const categories = [...new Set(budget.plans.map((transaction) => transaction.category))].join(", ");
+        item.textContent = `${sponsor}: ${formatPeso(budget.amount)} — ${categories}`;
         sponsorBudgetList.append(item);
       });
     };
@@ -73,6 +61,315 @@
     loadDashboardBudgets().catch((error) => {
       dashboardBudgetTotal.textContent = `Could not load budget data: ${error.message}`;
       sponsorBudgetList.replaceChildren();
+    });
+  }
+
+  const budgetTransactionForm = document.getElementById("budget-transaction-form");
+
+  if (budgetTransactionForm && api?.getToken()) {
+    const budgetTransactionToggle = document.getElementById("budget-transaction-toggle");
+    const budgetTransactionDetails = document.getElementById("budget-transaction-details");
+    const budgetTransactionCard = budgetTransactionForm.closest(".budget-ledger-card");
+    const balanceLabel = document.getElementById("budget-current-balance");
+    const transactionRows = document.getElementById("budget-history-rows");
+    const upcomingBudgetRows = document.getElementById("upcoming-budget-rows");
+    const transactionStatus = document.getElementById("budget-transaction-status");
+    const transactionDateInput = document.getElementById("budget-transaction-date");
+    const transactionEndDateInput = document.getElementById("budget-transaction-end-date");
+    const transactionSubmitButton = budgetTransactionForm.querySelector('button[type="submit"]');
+    const transactionSponsorInput = document.getElementById("budget-transaction-sponsor");
+    const transactionDescriptionInput = document.getElementById("budget-transaction-description");
+    const budgetSponsorSuggestions = document.getElementById("budget-approved-sponsor-suggestions");
+    const budgetSponsorSuggestionsStatus = document.getElementById("budget-approved-sponsor-suggestions-status");
+    let approvedBudgetSponsorNames = [];
+    let activeBudgetSponsorSuggestion = -1;
+    const currencyAmount = new Intl.NumberFormat("en-PH", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+    const formatPeso = (amount) => `₱${currencyAmount.format(Number(amount))}`;
+    const setBudgetTransactionExpanded = (expanded) => {
+      budgetTransactionDetails.classList.toggle("is-expanded", expanded);
+      budgetTransactionDetails.setAttribute("aria-hidden", String(!expanded));
+      budgetTransactionDetails.inert = !expanded;
+      budgetTransactionToggle.setAttribute("aria-expanded", String(expanded));
+      budgetTransactionToggle.setAttribute(
+        "aria-label",
+        `${expanded ? "Hide" : "Show"} budget transaction details`
+      );
+    };
+    budgetTransactionToggle.addEventListener("click", () => {
+      setBudgetTransactionExpanded(!budgetTransactionDetails.classList.contains("is-expanded"));
+    });
+    budgetTransactionCard.addEventListener("click", (clickEvent) => {
+      if (clickEvent.target.closest("form, button, input, select, textarea, a, [role='option']")) return;
+      setBudgetTransactionExpanded(!budgetTransactionDetails.classList.contains("is-expanded"));
+    });
+    const today = new Date();
+    transactionDateInput.value = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0")
+    ].join("-");
+    transactionEndDateInput.value = transactionDateInput.value;
+    transactionEndDateInput.min = transactionDateInput.value;
+
+    const hideBudgetSponsorSuggestions = () => {
+      budgetSponsorSuggestions.hidden = true;
+      transactionSponsorInput.setAttribute("aria-expanded", "false");
+      transactionSponsorInput.removeAttribute("aria-activedescendant");
+      activeBudgetSponsorSuggestion = -1;
+    };
+
+    const renderBudgetSponsorSuggestions = () => {
+      const query = transactionSponsorInput.value.trim().toLowerCase();
+      const matches = approvedBudgetSponsorNames.filter((name) => name.toLowerCase().includes(query));
+      budgetSponsorSuggestions.replaceChildren();
+
+      matches.forEach((name, index) => {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.id = `budget-approved-sponsor-option-${index}`;
+        option.setAttribute("role", "option");
+        option.setAttribute("aria-selected", String(index === activeBudgetSponsorSuggestion));
+        option.dataset.sponsorName = name;
+        option.textContent = name;
+        budgetSponsorSuggestions.append(option);
+      });
+
+      budgetSponsorSuggestions.hidden = matches.length === 0;
+      transactionSponsorInput.setAttribute("aria-expanded", String(matches.length > 0));
+      if (matches.length === 0) {
+        transactionSponsorInput.removeAttribute("aria-activedescendant");
+      }
+    };
+
+    const loadBudgetSponsorSuggestions = async () => {
+      try {
+        const pageSize = 100;
+        const firstPage = await api.request(`/applications?status=approved&page=1&pageSize=${pageSize}`);
+        const applications = [...firstPage.applications];
+        for (let page = 2; page <= firstPage.pagination.totalPages; page += 1) {
+          const result = await api.request(`/applications?status=approved&page=${page}&pageSize=${pageSize}`);
+          applications.push(...result.applications);
+        }
+        approvedBudgetSponsorNames = [...new Set(applications
+          .map((application) => application.company_name || application.representative_name || application.sponsor_email)
+          .filter((name) => typeof name === "string" && name.trim())
+          .map((name) => name.trim()))];
+        budgetSponsorSuggestionsStatus.textContent = approvedBudgetSponsorNames.length ? "" : "No approved sponsors found.";
+        if (document.activeElement === transactionSponsorInput) renderBudgetSponsorSuggestions();
+      } catch (error) {
+        budgetSponsorSuggestionsStatus.textContent = `Could not load approved sponsor suggestions: ${error.message}`;
+      }
+    };
+
+    transactionSponsorInput.addEventListener("input", () => {
+      activeBudgetSponsorSuggestion = -1;
+      renderBudgetSponsorSuggestions();
+    });
+    transactionSponsorInput.addEventListener("click", renderBudgetSponsorSuggestions);
+    transactionSponsorInput.addEventListener("blur", () => {
+      window.setTimeout(hideBudgetSponsorSuggestions, 120);
+    });
+    transactionSponsorInput.addEventListener("keydown", (keyEvent) => {
+      const options = budgetSponsorSuggestions.querySelectorAll('[role="option"]');
+      if (keyEvent.key === "Escape" && !budgetSponsorSuggestions.hidden) {
+        keyEvent.preventDefault();
+        hideBudgetSponsorSuggestions();
+        return;
+      }
+      if (keyEvent.key === "ArrowDown") {
+        keyEvent.preventDefault();
+        activeBudgetSponsorSuggestion = options.length
+          ? (activeBudgetSponsorSuggestion + 1) % options.length
+          : -1;
+      } else if (keyEvent.key === "ArrowUp") {
+        keyEvent.preventDefault();
+        activeBudgetSponsorSuggestion = options.length
+          ? (activeBudgetSponsorSuggestion - 1 + options.length) % options.length
+          : -1;
+      } else if (keyEvent.key === "Enter" && !budgetSponsorSuggestions.hidden && activeBudgetSponsorSuggestion >= 0) {
+        keyEvent.preventDefault();
+        transactionSponsorInput.value = options[activeBudgetSponsorSuggestion].dataset.sponsorName;
+        hideBudgetSponsorSuggestions();
+        return;
+      } else {
+        return;
+      }
+
+      options.forEach((option, index) => {
+        option.setAttribute("aria-selected", String(index === activeBudgetSponsorSuggestion));
+      });
+      const activeOption = options[activeBudgetSponsorSuggestion];
+      if (activeOption) {
+        transactionSponsorInput.setAttribute("aria-activedescendant", activeOption.id);
+        activeOption.scrollIntoView({ block: "nearest" });
+      } else {
+        transactionSponsorInput.removeAttribute("aria-activedescendant");
+      }
+    });
+    budgetSponsorSuggestions.addEventListener("mousedown", (mouseEvent) => mouseEvent.preventDefault());
+    budgetSponsorSuggestions.addEventListener("click", (clickEvent) => {
+      const option = clickEvent.target.closest('[role="option"]');
+      if (!option) return;
+      transactionSponsorInput.value = option.dataset.sponsorName;
+      hideBudgetSponsorSuggestions();
+      transactionSponsorInput.focus();
+    });
+    loadBudgetSponsorSuggestions();
+
+    const renderBudgetHistory = (transactions) => {
+      transactionRows.replaceChildren();
+
+      if (transactions.length === 0) {
+        const row = document.createElement("tr");
+        const message = document.createElement("td");
+        message.colSpan = 4;
+        message.textContent = "No budget plans have been recorded.";
+        row.append(message);
+        transactionRows.append(row);
+        return;
+      }
+
+      transactions.forEach((transaction) => {
+        const row = document.createElement("tr");
+        const date = document.createElement("td");
+        const sponsor = document.createElement("td");
+        const category = document.createElement("td");
+        const amount = document.createElement("td");
+        const startDate = new Date(`${transaction.transaction_date}T00:00:00`).toLocaleDateString();
+        const endDate = new Date(`${transaction.end_date}T00:00:00`).toLocaleDateString();
+        date.textContent = transaction.transaction_date === transaction.end_date
+          ? startDate
+          : `${startDate} – ${endDate}`;
+        sponsor.textContent = transaction.sponsor_name;
+        category.textContent = transaction.category;
+        amount.className = "budget-history-amount";
+        amount.textContent = formatPeso(transaction.amount);
+        row.append(date, sponsor, category, amount);
+        transactionRows.append(row);
+      });
+    };
+
+    const renderUpcomingBudgets = (events) => {
+      upcomingBudgetRows.replaceChildren();
+      const todayKey = [
+        today.getFullYear(),
+        String(today.getMonth() + 1).padStart(2, "0"),
+        String(today.getDate()).padStart(2, "0")
+      ].join("-");
+      const upcomingBudgets = events
+        .filter((event) => event.location && (event.all_day === true || event.all_day === 1 || event.all_day === "1"))
+        .filter((event) => event.end_date >= todayKey)
+        .sort((first, second) => first.start_date.localeCompare(second.start_date));
+
+      if (upcomingBudgets.length === 0) {
+        const row = document.createElement("tr");
+        const message = document.createElement("td");
+        message.colSpan = 4;
+        message.textContent = "No upcoming calendar budgets have been added.";
+        row.append(message);
+        upcomingBudgetRows.append(row);
+        return;
+      }
+
+      upcomingBudgets.forEach((event) => {
+        const row = document.createElement("tr");
+        const date = document.createElement("td");
+        const sponsor = document.createElement("td");
+        const category = document.createElement("td");
+        const budget = document.createElement("td");
+        const startDate = new Date(`${event.start_date}T00:00:00`);
+        const endDate = new Date(`${event.end_date}T00:00:00`);
+        const formattedStart = startDate.toLocaleDateString();
+        const formattedEnd = endDate.toLocaleDateString();
+        date.textContent = event.start_date === event.end_date
+          ? formattedStart
+          : `${formattedStart} – ${formattedEnd}`;
+        sponsor.textContent = event.summary;
+        category.textContent = event.category || "Uncategorized";
+        budget.textContent = event.location.startsWith("₱")
+          ? event.location
+          : `₱${event.location}`;
+        row.append(date, sponsor, category, budget);
+        upcomingBudgetRows.append(row);
+      });
+    };
+
+    const loadUpcomingBudgets = async () => {
+      try {
+        const { events } = await api.request("/calendar/events");
+        renderUpcomingBudgets(events);
+      } catch (error) {
+        upcomingBudgetRows.replaceChildren();
+        const row = document.createElement("tr");
+        const message = document.createElement("td");
+        message.colSpan = 4;
+        message.textContent = `Could not load upcoming budgets: ${error.message}`;
+        row.append(message);
+        upcomingBudgetRows.append(row);
+      }
+    };
+
+    const loadBudgetLedger = async () => {
+      balanceLabel.textContent = "₱0.00";
+      transactionRows.replaceChildren();
+      const { balance, transactions } = await api.request("/budget/transactions");
+      balanceLabel.textContent = formatPeso(balance);
+      renderBudgetHistory(transactions);
+      return transactions;
+    };
+
+    loadBudgetLedger().catch((error) => {
+      balanceLabel.textContent = "₱0.00";
+      transactionRows.replaceChildren();
+    });
+    loadUpcomingBudgets();
+
+    const resetBudgetForm = () => {
+      budgetTransactionForm.reset();
+      transactionDateInput.value = [
+        today.getFullYear(),
+        String(today.getMonth() + 1).padStart(2, "0"),
+        String(today.getDate()).padStart(2, "0")
+      ].join("-");
+      transactionEndDateInput.min = transactionDateInput.value;
+      transactionEndDateInput.value = transactionDateInput.value;
+    };
+
+    transactionDateInput.addEventListener("change", () => {
+      transactionEndDateInput.min = transactionDateInput.value;
+      if (transactionEndDateInput.value < transactionDateInput.value) {
+        transactionEndDateInput.value = transactionDateInput.value;
+      }
+    });
+    budgetTransactionForm.addEventListener("submit", async (submitEvent) => {
+      submitEvent.preventDefault();
+      transactionStatus.textContent = "";
+      transactionSubmitButton.disabled = true;
+      const formData = new FormData(budgetTransactionForm);
+
+      try {
+        const result = await api.request("/budget/transactions", {
+          method: "POST",
+          body: JSON.stringify({
+            sponsorName: formData.get("sponsorName"),
+            category: formData.get("category"),
+            amount: formData.get("amount"),
+            transactionDate: formData.get("transactionDate"),
+            endsAtDate: formData.get("endsAtDate"),
+            description: formData.get("description")
+          })
+        });
+        resetBudgetForm();
+        await Promise.all([loadBudgetLedger(), loadUpcomingBudgets()]);
+        transactionStatus.textContent = "";
+      } catch (error) {
+        transactionStatus.textContent = error.message;
+      } finally {
+        transactionSubmitButton.disabled = false;
+      }
     });
   }
 
@@ -569,12 +866,119 @@
     const selectedDateLabel = document.getElementById("calendar-selected-date");
     const selectedCount = document.getElementById("calendar-selected-count");
     const selectedEvents = document.getElementById("calendar-selected-events");
+    const eventForm = document.getElementById("calendar-event-form");
+    const eventSummaryInput = document.getElementById("calendar-event-summary");
+    const approvedSponsorSuggestions = document.getElementById("approved-sponsor-suggestions");
+    const approvedSponsorSuggestionsStatus = document.getElementById("approved-sponsor-suggestions-status");
+    const eventEndDateInput = document.getElementById("calendar-event-end-date");
+    const eventCategoryInput = document.getElementById("calendar-event-category");
+    const eventLocationInput = document.getElementById("calendar-event-location");
+    const eventDescriptionInput = document.getElementById("calendar-event-description");
+    const eventFormStatus = document.getElementById("calendar-event-form-status");
+    const eventSubmitButton = eventForm.querySelector('button[type="submit"]');
+    const eventPopup = document.getElementById("calendar-event-popup");
+    const eventPopupTitle = document.getElementById("calendar-event-popup-title");
+    const eventCancelButton = document.getElementById("calendar-event-cancel");
     const nextEventPanel = document.querySelector(".next-event");
     const upcomingMeetingPanel = document.querySelector(".upcoming-meeting");
     const allEvents = [];
+    let approvedSponsorNames = [];
+    let activeSponsorSuggestion = -1;
+    let editingBudgetEventId = null;
     const today = new Date();
     let displayedMonth = new Date(today.getFullYear(), today.getMonth(), 1);
     let selectedDateKey = toCalendarDateKey(today);
+    document.body.append(eventPopup);
+
+    const positionEventPopup = () => {
+      if (eventPopup.hidden) return;
+
+      const selectedDayButton = calendarGrid.querySelector('.calendar-day-button[aria-pressed="true"]');
+      if (!selectedDayButton) return;
+
+      const anchor = selectedDayButton.getBoundingClientRect();
+      const popup = eventPopup.getBoundingClientRect();
+      const margin = 12;
+      const gap = 8;
+      const left = Math.max(margin, Math.min(
+        anchor.left + (anchor.width - popup.width) / 2,
+        window.innerWidth - popup.width - margin
+      ));
+      const belowTop = anchor.bottom + gap;
+      const top = belowTop + popup.height <= window.innerHeight - margin
+        ? belowTop
+        : Math.max(margin, anchor.top - popup.height - gap);
+
+      eventPopup.style.left = `${left}px`;
+      eventPopup.style.top = `${top}px`;
+    };
+
+    const closeEventPopup = (restoreFocus = false) => {
+      eventPopup.hidden = true;
+      if (restoreFocus) {
+        calendarGrid.querySelector('.calendar-day-button[aria-pressed="true"]')?.focus();
+      }
+    };
+
+    const openEventPopup = (eventToEdit = null) => {
+      eventForm.reset();
+      eventFormStatus.textContent = "";
+      eventSummaryInput.setCustomValidity("");
+      eventEndDateInput.setCustomValidity("");
+      eventCategoryInput.setCustomValidity("");
+      editingBudgetEventId = eventToEdit?.id || null;
+      eventPopupTitle.textContent = editingBudgetEventId ? "Edit budget plan" : "Add event";
+      eventSubmitButton.textContent = editingBudgetEventId ? "Update budget plan" : "Add event";
+      eventEndDateInput.min = selectedDateKey;
+      eventEndDateInput.value = selectedDateKey;
+      if (eventToEdit) {
+        eventSummaryInput.value = eventToEdit.summary;
+        eventCategoryInput.value = eventToEdit.category || "";
+        eventLocationInput.value = String(eventToEdit.budget_amount || eventToEdit.location || "").replace(/^₱/, "");
+        eventDescriptionInput.value = eventToEdit.description || "";
+        eventEndDateInput.value = getEventEndDateKey(eventToEdit);
+      }
+      eventPopup.hidden = false;
+      positionEventPopup();
+      eventSummaryInput.focus();
+    };
+
+    const hideSponsorSuggestions = () => {
+      approvedSponsorSuggestions.hidden = true;
+      eventSummaryInput.setAttribute("aria-expanded", "false");
+      eventSummaryInput.removeAttribute("aria-activedescendant");
+      activeSponsorSuggestion = -1;
+    };
+
+    const renderSponsorSuggestions = () => {
+      const query = eventSummaryInput.value.trim().toLowerCase();
+      const matches = approvedSponsorNames.filter((name) => name.toLowerCase().includes(query));
+      approvedSponsorSuggestions.replaceChildren();
+
+      matches.forEach((name, index) => {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.id = `approved-sponsor-option-${index}`;
+        option.setAttribute("role", "option");
+        option.setAttribute("aria-selected", String(index === activeSponsorSuggestion));
+        option.dataset.sponsorName = name;
+        option.textContent = name;
+        approvedSponsorSuggestions.append(option);
+      });
+
+      approvedSponsorSuggestions.hidden = matches.length === 0;
+      eventSummaryInput.setAttribute("aria-expanded", String(matches.length > 0));
+      if (matches.length === 0) {
+        eventSummaryInput.removeAttribute("aria-activedescendant");
+      }
+    };
+
+    const selectSponsorSuggestion = (name) => {
+      eventSummaryInput.value = name;
+      eventSummaryInput.setCustomValidity("");
+      hideSponsorSuggestions();
+      eventSummaryInput.focus();
+    };
 
     function toCalendarDateKey(date) {
       const year = date.getFullYear();
@@ -590,15 +994,39 @@
       year: "numeric"
     });
 
+    const dateFromKey = (dateKey) => {
+      const [year, month, day] = dateKey.split("-").map(Number);
+      return new Date(year, month - 1, day);
+    };
+
+    const getEventDateKey = (dateValue) => String(dateValue).slice(0, 10);
+
+    const isAllDayEvent = (event) => event.all_day === true || event.all_day === 1 || event.all_day === "1";
+    const getEventStartDateKey = (event) => event.start_date || getEventDateKey(event.starts_at);
+    const getEventEndDateKey = (event) => event.end_date || (isAllDayEvent(event)
+      ? getInclusiveEndDateKey(event)
+      : getEventDateKey(event.ends_at));
+
+    const formatDateKey = (dateKey, options = { month: "short", day: "numeric" }) =>
+      dateFromKey(dateKey).toLocaleDateString(undefined, options);
+
+    const getInclusiveEndDateKey = (event) => {
+      const endDate = dateFromKey(getEventDateKey(event.ends_at));
+      endDate.setDate(endDate.getDate() - 1);
+      return toCalendarDateKey(endDate);
+    };
+
     const getEventsForDate = (dateKey) => {
       const search = searchInput?.value.trim().toLowerCase() || "";
 
       return allEvents.filter((event) => {
         const startsAt = new Date(event.starts_at);
-        const matchesDate = !Number.isNaN(startsAt.getTime()) && toCalendarDateKey(startsAt) === dateKey;
+        const matchesDate = isAllDayEvent(event)
+          ? getEventStartDateKey(event) <= dateKey && dateKey <= getEventEndDateKey(event)
+          : !Number.isNaN(startsAt.getTime()) && toCalendarDateKey(startsAt) === dateKey;
         const matchesSearch = !search || `${event.summary} ${event.location || ""}`.toLowerCase().includes(search);
         return matchesDate && matchesSearch;
-      }).sort((first, second) => new Date(first.starts_at) - new Date(second.starts_at));
+      }).sort((first, second) => String(first.starts_at).localeCompare(String(second.starts_at)));
     };
 
     const createEventItem = (event, tooltip = false) => {
@@ -606,22 +1034,53 @@
       if (!tooltip) item.className = "calendar-selected-event";
 
       const startsAt = new Date(event.starts_at);
-      const time = document.createElement("time");
-      time.dateTime = startsAt.toISOString();
-      time.textContent = startsAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-
       const summary = document.createElement("strong");
       summary.textContent = event.summary;
-      item.append(time, summary);
+      item.append(summary);
+
+      if (isAllDayEvent(event)) {
+        const inclusiveEndDateKey = getEventEndDateKey(event);
+        const dateLabel = document.createElement("span");
+        const rangeLabel = inclusiveEndDateKey > getEventStartDateKey(event)
+          ? ` · Through ${formatDateKey(inclusiveEndDateKey, { month: "short", day: "numeric", year: "numeric" })}`
+          : "";
+        dateLabel.textContent = `All day${rangeLabel}`;
+        item.append(dateLabel);
+      } else {
+        const time = document.createElement("time");
+        time.dateTime = startsAt.toISOString();
+        time.textContent = startsAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+        item.prepend(time);
+      }
 
       if (event.location) {
         const location = document.createElement("span");
         location.className = tooltip ? "calendar-tooltip-location" : "";
-        location.textContent = event.location;
+        const locationValue = isAllDayEvent(event) && !event.location.startsWith("₱")
+          ? `₱${event.location}`
+          : event.location;
+        location.textContent = `${isAllDayEvent(event) ? "Budget" : "Location"}: ${locationValue}`;
         item.append(location);
       }
 
-      if (event.ends_at) {
+      if (!tooltip && isAllDayEvent(event) && event.budget_id) {
+        const approval = document.createElement("span");
+        approval.textContent = event.approval_status === "approved" ? "Approved budget" : "Pending budget approval";
+        const editButton = document.createElement("button");
+        editButton.type = "button";
+        editButton.dataset.calendarBudgetAction = "edit";
+        editButton.dataset.eventId = event.id;
+        editButton.textContent = "Edit budget";
+        const approvalButton = document.createElement("button");
+        approvalButton.type = "button";
+        approvalButton.dataset.calendarBudgetAction = "approval";
+        approvalButton.dataset.budgetId = event.budget_id;
+        approvalButton.dataset.nextStatus = event.approval_status === "approved" ? "planned" : "approved";
+        approvalButton.textContent = event.approval_status === "approved" ? "Revoke approval" : "Approve budget";
+        item.append(approval, editButton, approvalButton);
+      }
+
+      if (event.ends_at && !isAllDayEvent(event)) {
         const endTime = new Date(event.ends_at);
         const endLabel = document.createElement("span");
         endLabel.textContent = `Until ${endTime.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
@@ -683,6 +1142,8 @@
         dayButton.type = "button";
         dayButton.className = "calendar-day-button";
         dayButton.setAttribute("aria-pressed", String(dateKey === selectedDateKey));
+        dayButton.setAttribute("aria-haspopup", "dialog");
+        dayButton.setAttribute("aria-controls", "calendar-event-popup");
         dayButton.setAttribute("aria-label", `${formatCalendarDate(date)}${events.length ? `, ${events.length} scheduled interviews or events, schedule issued` : ", no schedule issued"}`);
         if (dateKey === toCalendarDateKey(today)) dayButton.setAttribute("aria-current", "date");
 
@@ -707,6 +1168,7 @@
           selectedDateKey = dateKey;
           renderCalendar();
           renderSelectedDate();
+          openEventPopup();
         });
 
         const tooltip = document.createElement("div");
@@ -744,15 +1206,223 @@
       summary.textContent = event.summary;
       const date = document.createElement("span");
       date.className = "calendar-summary-date";
-      date.textContent = new Date(event.starts_at).toLocaleString(undefined, {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit"
-      });
+      date.textContent = isAllDayEvent(event)
+        ? `All day · ${formatDateKey(getEventStartDateKey(event), { weekday: "short", month: "short", day: "numeric" })}${getEventEndDateKey(event) > getEventStartDateKey(event)
+          ? ` – ${formatDateKey(getEventEndDateKey(event), { weekday: "short", month: "short", day: "numeric" })}`
+          : ""}`
+        : new Date(event.starts_at).toLocaleString(undefined, {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit"
+        });
       container.append(summary, date);
     };
+
+    const renderUpcomingEvents = () => {
+      const futureEvents = allEvents
+        .filter((event) => isAllDayEvent(event)
+          ? getEventEndDateKey(event) >= toCalendarDateKey(new Date())
+          : new Date(event.starts_at) >= new Date())
+        .sort((first, second) => new Date(first.starts_at) - new Date(second.starts_at));
+      const upcomingInterviews = futureEvents.filter((event) => /interview|meeting/i.test(event.summary));
+
+      renderUpcomingCard(nextEventPanel, futureEvents[0], "No upcoming events");
+      renderUpcomingCard(upcomingMeetingPanel, upcomingInterviews[0], "No upcoming interviews");
+    };
+
+    const refreshCalendarEvents = async () => {
+      const { events } = await api.request("/calendar/events");
+      allEvents.splice(0, allEvents.length, ...events);
+      renderUpcomingEvents();
+      renderCalendar();
+      renderSelectedDate();
+    };
+
+    selectedEvents.addEventListener("click", async (clickEvent) => {
+      const button = clickEvent.target.closest("button[data-calendar-budget-action]");
+      if (!button) return;
+
+      if (button.dataset.calendarBudgetAction === "edit") {
+        const eventToEdit = allEvents.find((item) => String(item.id) === button.dataset.eventId);
+        if (!eventToEdit) {
+          eventFormStatus.textContent = "Budget calendar event not found.";
+          return;
+        }
+        selectedDateKey = getEventStartDateKey(eventToEdit);
+        const [year, month] = selectedDateKey.split("-").map(Number);
+        displayedMonth = new Date(year, month - 1, 1);
+        renderCalendar();
+        renderSelectedDate();
+        openEventPopup(eventToEdit);
+        return;
+      }
+
+      button.disabled = true;
+      try {
+        await api.request(`/budget/transactions/${button.dataset.budgetId}/approval`, {
+          method: "PATCH",
+          body: JSON.stringify({ approvalStatus: button.dataset.nextStatus })
+        });
+        await refreshCalendarEvents();
+      } catch (error) {
+        eventFormStatus.textContent = error.message;
+        button.disabled = false;
+      }
+    });
+
+    eventSummaryInput.addEventListener("input", () => eventSummaryInput.setCustomValidity(""));
+    eventSummaryInput.addEventListener("input", () => {
+      activeSponsorSuggestion = -1;
+      renderSponsorSuggestions();
+    });
+    eventSummaryInput.addEventListener("click", renderSponsorSuggestions);
+    eventSummaryInput.addEventListener("blur", () => {
+      window.setTimeout(hideSponsorSuggestions, 120);
+    });
+    eventSummaryInput.addEventListener("keydown", (keyEvent) => {
+      const options = approvedSponsorSuggestions.querySelectorAll('[role="option"]');
+      if (keyEvent.key === "Escape" && !approvedSponsorSuggestions.hidden) {
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+        hideSponsorSuggestions();
+        return;
+      }
+      if (keyEvent.key === "ArrowDown") {
+        keyEvent.preventDefault();
+        activeSponsorSuggestion = options.length
+          ? (activeSponsorSuggestion + 1) % options.length
+          : -1;
+      } else if (keyEvent.key === "ArrowUp") {
+        keyEvent.preventDefault();
+        activeSponsorSuggestion = options.length
+          ? (activeSponsorSuggestion - 1 + options.length) % options.length
+          : -1;
+      } else if (keyEvent.key === "Enter" && !approvedSponsorSuggestions.hidden && activeSponsorSuggestion >= 0) {
+        keyEvent.preventDefault();
+        selectSponsorSuggestion(options[activeSponsorSuggestion].dataset.sponsorName);
+        return;
+      } else {
+        return;
+      }
+
+      options.forEach((option, index) => {
+        option.setAttribute("aria-selected", String(index === activeSponsorSuggestion));
+      });
+      const activeOption = options[activeSponsorSuggestion];
+      if (activeOption) {
+        eventSummaryInput.setAttribute("aria-activedescendant", activeOption.id);
+        activeOption.scrollIntoView({ block: "nearest" });
+      } else {
+        eventSummaryInput.removeAttribute("aria-activedescendant");
+      }
+    });
+    approvedSponsorSuggestions.addEventListener("mousedown", (mouseEvent) => mouseEvent.preventDefault());
+    approvedSponsorSuggestions.addEventListener("click", (clickEvent) => {
+      const option = clickEvent.target.closest('[role="option"]');
+      if (option) selectSponsorSuggestion(option.dataset.sponsorName);
+    });
+    eventEndDateInput.addEventListener("input", () => eventEndDateInput.setCustomValidity(""));
+    eventCategoryInput.addEventListener("change", () => eventCategoryInput.setCustomValidity(""));
+    eventCancelButton.addEventListener("click", () => closeEventPopup(true));
+    document.addEventListener("keydown", (keyEvent) => {
+      if (keyEvent.key === "Escape" && !eventPopup.hidden) {
+        closeEventPopup(true);
+      }
+    });
+    document.addEventListener("click", (clickEvent) => {
+      if (eventPopup.hidden || eventPopup.contains(clickEvent.target)) return;
+      if (clickEvent.target.closest(".calendar-day-button")) return;
+      closeEventPopup();
+    });
+    window.addEventListener("resize", positionEventPopup);
+    window.addEventListener("scroll", positionEventPopup, true);
+    eventSubmitButton.disabled = true;
+    eventFormStatus.textContent = "Loading scheduled events...";
+    const loadApprovedSponsorSuggestions = async () => {
+      try {
+        const pageSize = 100;
+        const firstPage = await api.request(`/applications?status=approved&page=1&pageSize=${pageSize}`);
+        const applications = [...firstPage.applications];
+
+        for (let page = 2; page <= firstPage.pagination.totalPages; page += 1) {
+          const result = await api.request(`/applications?status=approved&page=${page}&pageSize=${pageSize}`);
+          applications.push(...result.applications);
+        }
+
+        approvedSponsorNames = [...new Set(applications
+          .map((application) => application.company_name || application.representative_name || application.sponsor_email)
+          .filter((name) => typeof name === "string" && name.trim())
+          .map((name) => name.trim()))];
+        approvedSponsorSuggestionsStatus.textContent = approvedSponsorNames.length
+          ? ""
+          : "No approved sponsors found.";
+        if (document.activeElement === eventSummaryInput) renderSponsorSuggestions();
+      } catch (error) {
+        approvedSponsorSuggestionsStatus.textContent = `Could not load approved sponsor suggestions: ${error.message}`;
+      }
+    };
+
+    loadApprovedSponsorSuggestions();
+    eventForm.addEventListener("submit", async (submitEvent) => {
+      submitEvent.preventDefault();
+      eventFormStatus.textContent = "";
+
+      if (!eventSummaryInput.value.trim()) {
+        eventSummaryInput.setCustomValidity("Enter a sponsor name.");
+        eventSummaryInput.reportValidity();
+        return;
+      }
+
+      if (!eventEndDateInput.value || eventEndDateInput.value < selectedDateKey) {
+        eventEndDateInput.setCustomValidity("End date must be on or after the selected start date.");
+        eventEndDateInput.reportValidity();
+        return;
+      }
+
+      if (!eventCategoryInput.value) {
+        eventCategoryInput.setCustomValidity("Select a sponsorship category.");
+        eventCategoryInput.reportValidity();
+        return;
+      }
+
+      eventEndDateInput.setCustomValidity("");
+      eventCategoryInput.setCustomValidity("");
+      eventSubmitButton.disabled = true;
+
+      try {
+        const editing = Boolean(editingBudgetEventId);
+        await api.request(editing
+          ? `/calendar/events/${editingBudgetEventId}`
+          : "/calendar/events", {
+          method: editing ? "PUT" : "POST",
+          body: JSON.stringify(editing ? {
+            summary: eventSummaryInput.value.trim(),
+            description: eventDescriptionInput.value.trim(),
+            amount: eventLocationInput.value.trim(),
+            category: eventCategoryInput.value,
+            startsAtDate: selectedDateKey,
+            endsAtDate: eventEndDateInput.value
+          } : {
+            summary: eventSummaryInput.value.trim(),
+            description: eventDescriptionInput.value.trim(),
+            location: eventLocationInput.value.trim(),
+            category: eventCategoryInput.value,
+            allDay: true,
+            startsAtDate: selectedDateKey,
+            endsAtDate: eventEndDateInput.value
+          })
+        });
+
+        await refreshCalendarEvents();
+        closeEventPopup();
+      } catch (error) {
+        eventFormStatus.textContent = error.message;
+      } finally {
+        eventSubmitButton.disabled = false;
+      }
+    });
 
     previousMonthButton.addEventListener("click", () => {
       displayedMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() - 1, 1);
@@ -775,19 +1445,11 @@
 
     renderCalendar();
     renderSelectedDate();
-    api.request("/calendar/events").then(({ events }) => {
-      allEvents.push(...events);
-      const futureEvents = events
-        .filter((event) => new Date(event.starts_at) >= new Date())
-        .sort((first, second) => new Date(first.starts_at) - new Date(second.starts_at));
-      const upcomingInterviews = futureEvents.filter((event) => /interview|meeting/i.test(event.summary));
-
-      renderUpcomingCard(nextEventPanel, futureEvents[0], "No upcoming events");
-      renderUpcomingCard(upcomingMeetingPanel, upcomingInterviews[0], "No upcoming interviews");
-      renderCalendar();
-      renderSelectedDate();
-    }).catch((error) => {
+    refreshCalendarEvents().catch((error) => {
       selectedEvents.textContent = error.message;
+      eventFormStatus.textContent = error.message;
+    }).finally(() => {
+      eventSubmitButton.disabled = false;
     });
   }
 

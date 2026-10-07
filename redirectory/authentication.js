@@ -12,6 +12,22 @@
       : `A verification code has been sent to ${pendingVerificationEmail}.`;
   }
 
+  const termsDialog = document.querySelector(".terms-dialog");
+  if (termsDialog instanceof HTMLDialogElement) {
+    document.querySelector("[data-open-terms]")?.addEventListener("click", (event) => {
+      event.preventDefault();
+      termsDialog.showModal();
+    });
+
+    termsDialog.querySelectorAll("[data-close-terms]").forEach((button) => {
+      button.addEventListener("click", () => termsDialog.close());
+    });
+
+    termsDialog.addEventListener("click", (event) => {
+      if (event.target === termsDialog) termsDialog.close();
+    });
+  }
+
   document.addEventListener("click", (event) => {
     const toggle = event.target.closest(".password-toggle");
 

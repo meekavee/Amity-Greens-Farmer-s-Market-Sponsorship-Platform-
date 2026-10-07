@@ -19,6 +19,7 @@
         <div class="drawer-select">
             <h3 class="selected-tab">Dashboard</h3>
             <h3 data-redirect="Application.html">Applications</h3>
+            <h3 data-redirect="Budget.html">Budget</h3>
             <h3 data-redirect="Calendar.html">Calendar</h3>
             <h3 data-logout data-redirect="../landing-page/landing-page.html" class="log-out">Log Out</h3>
         </div>
@@ -35,15 +36,19 @@
     <section id="first">
         <div class="square">
             <div class="pending-dashboard" data-redirect="Application.html"><h2>Pending Applications</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clipboard-list-icon lucide-clipboard-list"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg></div>
+            <div class="budget-dashboard" data-redirect="Budget.html">
+                <h2>Budget on Hand</h2>
+                <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true"><title>saving-money-flower</title><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="0.75"><path d="M11.946 12.75v10.5m0 0s-1.13-3.091-6.308-6.386"/><path d="M3.661 19c1.026 1.116 2.642 1.523 3.623-.564c2.427-1.436 1.432-3.254.053-4.206a7.22 7.22 0 0 0-6.523.1C2.47 15.935 2.385 17.609 3.661 19m8.285 4.25s1.13-3.091 6.309-6.386"/><path d="M20.231 19c-1.025 1.116-2.642 1.523-3.622-.564c-2.427-1.438-1.432-3.255-.054-4.207a7.22 7.22 0 0 1 6.524.1c-1.657 1.606-1.571 3.28-2.848 4.671M13.446 3.75h-2.033a1.34 1.34 0 0 0-.5 2.587l2.063.826a1.342 1.342 0 0 1-.5 2.587h-2.03m1.5-6V3m0 7.5v-.75"/><path d="M5.946 6.75a6 6 0 1 0 12 0a6 6 0 0 0-12 0"/></g></svg>
+            </div>
         </div>
 
         <div class="budget">
             <div class="overall-budget">
-                <h2 id="overall-budget-title">Proposed Budget</h2>
-                <p id="overall-budget-total" aria-live="polite">Loading budget data...</p>
+                <h2 id="overall-budget-title">Current Budget Balance</h2>
+                <p id="overall-budget-total" aria-live="polite">₱0.00</p>
             </div>
             <div class="bysponsor-budget">
-                <h2>Budget by Sponsor</h2>
+                <h2>Approved Budget by Sponsor</h2>
                 <ul id="sponsor-budget-list" aria-live="polite"></ul>
             </div>
         </div>

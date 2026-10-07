@@ -43,6 +43,18 @@ const getGoogleOAuthClient = () => {
   );
 };
 
+const getUserGoogleCalendar = async (userId) => {
+  const [storedTokens] = await pool.execute(
+    "SELECT access_token, refresh_token, expiry_date FROM google_calendar_tokens WHERE user_id = ?",
+    [userId]
+  );
+  if (!storedTokens[0]) return null;
+
+  const oauthClient = getGoogleOAuthClient();
+  oauthClient.setCredentials(storedTokens[0]);
+  return google.calendar({ version: "v3", auth: oauthClient });
+};
+
 const mailer = process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD
   ? nodemailer.createTransport({
     service: "gmail",
@@ -116,6 +128,15 @@ const isValidDateOnly = (value) => {
 
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+const normalizeBudgetAmount = (value) => {
+  const amount = typeof value === "number" ? String(value) : value;
+  if (typeof amount !== "string") return null;
+
+  const normalizedAmount = amount.replace(/[₱,\s]/g, "");
+  return /^\d{1,10}(?:\.\d{1,2})?$/.test(normalizedAmount) && Number(normalizedAmount) > 0
+    ? normalizedAmount
+    : null;
 };
 
 const normalizeEmail = (email) => typeof email === "string" ? email.trim().toLowerCase() : "";
@@ -705,9 +726,19 @@ app.get("/api/calendar/oauth2callback", async (request, response) => {
 app.get("/api/calendar/events", requireAuth, async (request, response, next) => {
   try {
     const [events] = await pool.execute(
-      `SELECT id, google_event_id, summary, description, location, starts_at, ends_at, created_at
-       FROM calendar_events
-       ORDER BY starts_at ASC`
+      `SELECT events.id, events.google_event_id, events.summary, events.description, events.location, events.category,
+              events.starts_at, events.ends_at, events.created_at,
+              transactions.id AS budget_id, transactions.approval_status, transactions.amount AS budget_amount,
+              DATE_FORMAT(events.starts_at, '%Y-%m-%d') AS start_date,
+              CASE
+                WHEN TIME(events.starts_at) = '00:00:00' AND TIME(events.ends_at) = '00:00:00'
+                  THEN DATE_FORMAT(DATE_SUB(events.ends_at, INTERVAL 1 DAY), '%Y-%m-%d')
+                ELSE DATE_FORMAT(events.ends_at, '%Y-%m-%d')
+              END AS end_date,
+              CASE WHEN TIME(events.starts_at) = '00:00:00' AND TIME(events.ends_at) = '00:00:00' THEN TRUE ELSE FALSE END AS all_day
+       FROM calendar_events AS events
+       LEFT JOIN budget_transactions AS transactions ON transactions.calendar_event_id = events.id
+       ORDER BY events.starts_at ASC`
     );
 
     return response.json({ events });
@@ -716,13 +747,297 @@ app.get("/api/calendar/events", requireAuth, async (request, response, next) => 
   }
 });
 
+app.get("/api/budget/transactions", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const [transactions] = await pool.execute(
+      `SELECT transactions.id, transactions.approval_status, transactions.calendar_event_id,
+              transactions.sponsor_name, transactions.category, transactions.amount, transactions.description,
+              DATE_FORMAT(transactions.transaction_date, '%Y-%m-%d') AS transaction_date,
+              DATE_FORMAT(DATE_SUB(events.ends_at, INTERVAL 1 DAY), '%Y-%m-%d') AS end_date,
+              transactions.created_at
+       FROM budget_transactions AS transactions
+       JOIN calendar_events AS events ON events.id = transactions.calendar_event_id
+       ORDER BY transactions.transaction_date DESC, transactions.id DESC`
+    );
+    const [balanceRows] = await pool.execute(
+      `SELECT COALESCE(SUM(transactions.amount), 0.00) AS balance
+       FROM budget_transactions AS transactions
+       JOIN calendar_events AS events ON events.id = transactions.calendar_event_id
+       WHERE transactions.approval_status = 'approved'
+         AND DATE_SUB(events.ends_at, INTERVAL 1 DAY) >= CURDATE()`
+    );
+
+    return response.json({ balance: balanceRows[0].balance, transactions });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/budget/transactions", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const { sponsorName, category, amount, description, transactionDate, endsAtDate = transactionDate } = request.body;
+    const normalizedAmount = normalizeBudgetAmount(amount);
+
+    if (!["Financial", "In-Kind", "Media", "Promotional"].includes(category)) {
+      return sendError(response, 400, "Select a valid sponsorship category.");
+    }
+
+    if (!normalizedAmount) {
+      return sendError(response, 400, "Enter a positive amount with no more than two decimal places.");
+    }
+
+    if (!isNonEmptyString(sponsorName) || sponsorName.trim().length > 255) {
+      return sendError(response, 400, "A sponsor name of 255 characters or fewer is required.");
+    }
+
+    if (typeof description !== "string" || description.trim().length > 255) {
+      return sendError(response, 400, "Details must be 255 characters or fewer.");
+    }
+
+    if (!isValidDateOnly(transactionDate) || !isValidDateOnly(endsAtDate) || endsAtDate < transactionDate) {
+      return sendError(response, 400, "Enter a valid date range; the end date cannot be before the start date.");
+    }
+
+    const exclusiveEnd = new Date(`${endsAtDate}T00:00:00Z`);
+    exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
+    const exclusiveEndDate = exclusiveEnd.toISOString().slice(0, 10);
+
+    const connection = await pool.getConnection();
+    let eventId;
+    let transactionId;
+    try {
+      await connection.beginTransaction();
+      const [eventResult] = await connection.execute(
+        `INSERT INTO calendar_events
+          (created_by_user_id, google_event_id, summary, description, location, category, starts_at, ends_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          request.user.sub,
+          null,
+          sponsorName.trim(),
+          description.trim(),
+          normalizedAmount,
+          category,
+          `${transactionDate} 00:00:00`,
+          `${exclusiveEndDate} 00:00:00`
+        ]
+      );
+      eventId = eventResult.insertId;
+      const [result] = await connection.execute(
+        `INSERT INTO budget_transactions
+          (created_by_user_id, approval_status, sponsor_name, category, amount, description, transaction_date, calendar_event_id)
+         VALUES (?, 'approved', ?, ?, ?, ?, ?, ?)`,
+        [request.user.sub, sponsorName.trim(), category, normalizedAmount, description.trim(), transactionDate, eventId]
+      );
+      transactionId = result.insertId;
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+
+    let googleCalendarSynced = false;
+    try {
+      const calendar = await getUserGoogleCalendar(request.user.sub);
+      if (calendar) {
+        const googleEvent = await calendar.events.insert({
+          calendarId: "primary",
+          requestBody: {
+            summary: sponsorName.trim(),
+            description: description.trim(),
+            location: normalizedAmount,
+            transparency: "transparent",
+            start: { date: transactionDate },
+            end: { date: exclusiveEndDate }
+          }
+        });
+        await pool.execute(
+          "UPDATE calendar_events SET google_event_id = ? WHERE id = ?",
+          [googleEvent.data.id, eventId]
+        );
+        googleCalendarSynced = true;
+      }
+    } catch (error) {
+      console.error("Budget plan saved locally but could not sync to Google Calendar.", error);
+    }
+
+    return response.status(201).json({
+      transaction: {
+        id: transactionId,
+        approval_status: "approved",
+        calendar_event_id: eventId,
+        sponsor_name: sponsorName.trim(),
+        category,
+        amount: normalizedAmount,
+        description: description.trim(),
+        transaction_date: transactionDate
+      },
+      event: { id: eventId },
+      googleCalendarSynced,
+      message: googleCalendarSynced
+        ? "Budget plan saved and synced to Google Calendar."
+        : "Budget plan saved to the app calendar."
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put("/api/budget/transactions/:id", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const { sponsorName, category, amount, description, transactionDate, endsAtDate = transactionDate } = request.body;
+    const normalizedAmount = normalizeBudgetAmount(amount);
+    if (!/^\d+$/.test(request.params.id)
+      || !normalizedAmount
+      || !["Financial", "In-Kind", "Media", "Promotional"].includes(category)
+      || !isNonEmptyString(sponsorName)
+      || sponsorName.trim().length > 255
+      || typeof description !== "string"
+      || description.trim().length > 255
+      || !isValidDateOnly(transactionDate)
+      || !isValidDateOnly(endsAtDate)
+      || endsAtDate < transactionDate) {
+      return sendError(response, 400, "Enter a valid sponsor, category, amount, details, and date range.");
+    }
+
+    const [rows] = await pool.execute(
+      `SELECT transactions.calendar_event_id, events.google_event_id
+       FROM budget_transactions AS transactions
+       JOIN calendar_events AS events ON events.id = transactions.calendar_event_id
+       WHERE transactions.id = ?`,
+      [request.params.id]
+    );
+    if (!rows[0]) return sendError(response, 404, "Budget plan not found.");
+    const eventEnd = new Date(`${endsAtDate}T00:00:00Z`);
+    eventEnd.setUTCDate(eventEnd.getUTCDate() + 1);
+    const endDate = eventEnd.toISOString().slice(0, 10);
+    const calendar = rows[0].google_event_id
+      ? await getUserGoogleCalendar(request.user.sub)
+      : null;
+    if (rows[0].google_event_id && !calendar) {
+      return sendError(response, 409, "Reconnect Google Calendar before updating this budget plan.");
+    }
+    if (calendar) {
+      await calendar.events.update({
+        calendarId: "primary",
+        eventId: rows[0].google_event_id,
+        requestBody: {
+          summary: sponsorName.trim(),
+          description: description.trim(),
+          location: normalizedAmount,
+          transparency: "transparent",
+          start: { date: transactionDate },
+          end: { date: endDate }
+        }
+      });
+    }
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await connection.execute(
+        `UPDATE calendar_events
+         SET summary = ?, description = ?, location = ?, category = ?, starts_at = ?, ends_at = ?
+         WHERE id = ?`,
+        [sponsorName.trim(), description.trim(), normalizedAmount, category, `${transactionDate} 00:00:00`, `${endDate} 00:00:00`, rows[0].calendar_event_id]
+      );
+      await connection.execute(
+        `UPDATE budget_transactions
+         SET sponsor_name = ?, category = ?, amount = ?, description = ?, transaction_date = ?
+         WHERE id = ?`,
+        [sponsorName.trim(), category, normalizedAmount, description.trim(), transactionDate, request.params.id]
+      );
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+    return response.json({ message: "Budget plan updated." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.patch("/api/budget/transactions/:id/approval", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const { approvalStatus } = request.body;
+    if (!/^\d+$/.test(request.params.id) || !["planned", "approved"].includes(approvalStatus)) {
+      return sendError(response, 400, "Choose a valid budget approval status.");
+    }
+    const [result] = await pool.execute(
+      "UPDATE budget_transactions SET approval_status = ? WHERE id = ?",
+      [approvalStatus, request.params.id]
+    );
+    if (!result.affectedRows) return sendError(response, 404, "Budget plan not found.");
+    return response.json({ approval_status: approvalStatus });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.post("/api/calendar/events", requireAuth, requireRole("organizer"), async (request, response, next) => {
   try {
-    const { summary, description = "", location = "", startsAt, endsAt } = request.body;
-    const startDate = new Date(startsAt);
-    const endDate = new Date(endsAt);
+    const {
+      summary,
+      description = "",
+      location = "",
+      category = null,
+      startsAt,
+      endsAt,
+      allDay = false,
+      startsAtDate,
+      endsAtDate
+    } = request.body;
+    let startDate;
+    let endDate;
+    let startValue;
+    let endValue;
+    let googleStart;
+    let googleEnd;
 
-    if (!isNonEmptyString(summary) || Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate <= startDate) {
+    if (!isNonEmptyString(summary)) {
+      return sendError(response, 400, "A summary is required.");
+    }
+
+    if (allDay && !["Financial", "In-Kind", "Media", "Promotional"].includes(category)) {
+      return sendError(response, 400, "Select a valid sponsorship category for the budget.");
+    }
+
+    if (allDay) {
+      if (!normalizeBudgetAmount(location)) {
+        return sendError(response, 400, "Enter a valid positive budget amount.");
+      }
+      if (!isValidDateOnly(startsAtDate) || !isValidDateOnly(endsAtDate) || endsAtDate < startsAtDate) {
+        return sendError(response, 400, "Valid start and end dates are required; the end date cannot be before the start date.");
+      }
+
+      const exclusiveEnd = new Date(`${endsAtDate}T00:00:00Z`);
+      exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
+      const exclusiveEndDate = exclusiveEnd.toISOString().slice(0, 10);
+      startDate = new Date(`${startsAtDate}T00:00:00Z`);
+      endDate = new Date(`${exclusiveEndDate}T00:00:00Z`);
+      startValue = `${startsAtDate} 00:00:00`;
+      endValue = `${exclusiveEndDate} 00:00:00`;
+      googleStart = { date: startsAtDate };
+      googleEnd = { date: exclusiveEndDate };
+    } else {
+      startDate = new Date(startsAt);
+      endDate = new Date(endsAt);
+
+      if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate <= startDate) {
+        return sendError(response, 400, "Valid start and end times are required; the end must be after the start.");
+      }
+
+      startValue = startDate;
+      endValue = endDate;
+      googleStart = { dateTime: startDate.toISOString() };
+      googleEnd = { dateTime: endDate.toISOString() };
+    }
+
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
       return sendError(response, 400, "Summary and valid start/end dates are required; the end must be after the start.");
     }
 
@@ -750,20 +1065,130 @@ app.post("/api/calendar/events", requireAuth, requireRole("organizer"), async (r
         description,
         location,
         transparency: "transparent",
-        start: { dateTime: startDate.toISOString() },
-        end: { dateTime: endDate.toISOString() }
+        start: googleStart,
+        end: googleEnd
       }
     });
     const event = googleEvent.data;
 
-    const [result] = await pool.execute(
-      `INSERT INTO calendar_events
-        (created_by_user_id, google_event_id, summary, description, location, starts_at, ends_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [request.user.sub, event.id, summary, description, location, startDate, endDate]
-    );
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [result] = await connection.execute(
+        `INSERT INTO calendar_events
+          (created_by_user_id, google_event_id, summary, description, location, category, starts_at, ends_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [request.user.sub, event.id, summary, description, location, category, startValue, endValue]
+      );
+      let budgetId = null;
+      if (allDay) {
+        const normalizedAmount = normalizeBudgetAmount(location);
+        const [budgetResult] = await connection.execute(
+          `INSERT INTO budget_transactions
+            (created_by_user_id, approval_status, sponsor_name, category, amount, description, transaction_date, calendar_event_id)
+           VALUES (?, 'planned', ?, ?, ?, ?, ?, ?)`,
+          [request.user.sub, summary.trim(), category, normalizedAmount, description.trim(), startsAtDate, result.insertId]
+        );
+        budgetId = budgetResult.insertId;
+      }
+      await connection.commit();
 
-    return response.status(201).json({ event: { id: result.insertId, googleEventId: event.id, link: event.htmlLink } });
+      return response.status(201).json({
+        event: {
+          id: result.insertId,
+          budgetId,
+          googleEventId: event.id,
+          link: event.htmlLink,
+          allDay: Boolean(allDay),
+          category,
+          approvalStatus: "planned"
+        }
+      });
+    } catch (error) {
+      await connection.rollback();
+      if (event.id) {
+        await calendar.events.delete({ calendarId: "primary", eventId: event.id }).catch((deleteError) => {
+          console.error("Could not remove the unsaved Google Calendar event.", deleteError);
+        });
+      }
+      throw error;
+    } finally {
+      connection.release();
+    }
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put("/api/calendar/events/:id", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const { summary, description = "", category, amount, startsAtDate, endsAtDate } = request.body;
+    const normalizedAmount = normalizeBudgetAmount(amount);
+    if (!/^\d+$/.test(request.params.id)
+      || !isNonEmptyString(summary)
+      || summary.trim().length > 255
+      || !normalizedAmount
+      || !["Financial", "In-Kind", "Media", "Promotional"].includes(category)
+      || !isValidDateOnly(startsAtDate)
+      || !isValidDateOnly(endsAtDate)
+      || endsAtDate < startsAtDate) {
+      return sendError(response, 400, "Enter a valid sponsor, category, budget, and date range.");
+    }
+    const [rows] = await pool.execute(
+      `SELECT events.google_event_id, transactions.id AS budget_id, events.created_by_user_id
+       FROM calendar_events AS events
+       JOIN budget_transactions AS transactions ON transactions.calendar_event_id = events.id
+       WHERE events.id = ?`,
+      [request.params.id]
+    );
+    if (!rows[0]) return sendError(response, 404, "Budget calendar event not found.");
+
+    const exclusiveEnd = new Date(`${endsAtDate}T00:00:00Z`);
+    exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
+    const endDate = exclusiveEnd.toISOString().slice(0, 10);
+    const calendar = rows[0].google_event_id
+      ? await getUserGoogleCalendar(rows[0].created_by_user_id)
+      : null;
+    if (rows[0].google_event_id && !calendar) {
+      return sendError(response, 409, "Reconnect Google Calendar before updating this budget plan.");
+    }
+    if (calendar) {
+      await calendar.events.update({
+        calendarId: "primary",
+        eventId: rows[0].google_event_id,
+        requestBody: {
+          summary: summary.trim(),
+          description,
+          location: normalizedAmount,
+          transparency: "transparent",
+          start: { date: startsAtDate },
+          end: { date: endDate }
+        }
+      });
+    }
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await connection.execute(
+        `UPDATE calendar_events
+         SET summary = ?, description = ?, location = ?, category = ?, starts_at = ?, ends_at = ?
+         WHERE id = ?`,
+        [summary.trim(), description, normalizedAmount, category, `${startsAtDate} 00:00:00`, `${endDate} 00:00:00`, request.params.id]
+      );
+      await connection.execute(
+        `UPDATE budget_transactions
+         SET sponsor_name = ?, category = ?, amount = ?, description = ?, transaction_date = ?
+         WHERE id = ?`,
+        [summary.trim(), category, normalizedAmount, description.trim(), startsAtDate, rows[0].budget_id]
+      );
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+    return response.json({ message: "Budget calendar event updated." });
   } catch (error) {
     return next(error);
   }

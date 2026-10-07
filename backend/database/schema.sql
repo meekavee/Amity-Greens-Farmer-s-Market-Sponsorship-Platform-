@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
   PRIMARY KEY (id),
   UNIQUE KEY uq_email_verification_token_hash (token_hash),
   KEY idx_email_verification_user (user_id),
-  CONSTRAINT fk_email_verification_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  CONSTRAINT fk_email_verification_tokens_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS sponsor_profiles (
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS google_calendar_tokens (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_google_calendar_user (user_id),
-  CONSTRAINT fk_google_calendar_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  CONSTRAINT fk_google_calendar_tokens_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS calendar_events (
@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS calendar_events (
   summary VARCHAR(255) NOT NULL,
   description TEXT NULL,
   location VARCHAR(255) NULL,
+  category VARCHAR(100) NULL,
   starts_at DATETIME NOT NULL,
   ends_at DATETIME NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -103,4 +104,22 @@ CREATE TABLE IF NOT EXISTS calendar_events (
   UNIQUE KEY uq_calendar_google_event (google_event_id),
   KEY idx_calendar_starts_at (starts_at),
   CONSTRAINT fk_calendar_event_user FOREIGN KEY (created_by_user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS budget_transactions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  created_by_user_id BIGINT UNSIGNED NOT NULL,
+  approval_status ENUM('planned', 'approved') NOT NULL DEFAULT 'planned',
+  sponsor_name VARCHAR(255) NOT NULL,
+  category VARCHAR(100) NOT NULL,
+  amount DECIMAL(12, 2) NOT NULL,
+  description VARCHAR(255) NOT NULL,
+  transaction_date DATE NOT NULL,
+  calendar_event_id BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_budget_transaction_calendar_event (calendar_event_id),
+  KEY idx_budget_transactions_date (transaction_date, id),
+  CONSTRAINT fk_budget_transaction_user FOREIGN KEY (created_by_user_id) REFERENCES users(id),
+  CONSTRAINT fk_budget_transaction_calendar_event FOREIGN KEY (calendar_event_id) REFERENCES calendar_events(id) ON DELETE SET NULL
 );

@@ -19,6 +19,7 @@
         <div class="drawer-select">
             <h3 data-redirect="Dashboard.html">Dashboard</h3>
             <h3 data-redirect="Application.html">Applications</h3>
+            <h3 data-redirect="Budget.html">Budget</h3>
             <h3 class="selected-tab">Calendar</h3>
             <h3 data-logout data-redirect="../landing-page/landing-page.html">Log Out</h3>
         </div>
@@ -34,7 +35,7 @@
                     <div>
                     </div>
                     <label class="search" for="calendar-event-search">
-                        <input id="calendar-event-search" type="search" placeholder="Name or location">
+                        <input id="calendar-event-search" type="search" placeholder="Sponsor or budget">
                     </label>
                 </div>
 
@@ -52,20 +53,59 @@
                 <section class="calendar-card" aria-label="Monthly schedule calendar">
                     <div class="calendar-toolbar">
                         <div class="calendar-month-controls">
-                            <button id="calendar-previous-month" type="button" aria-label="Previous month">Prev</button>
+                            <button id="calendar-previous-month" type="button" aria-label="Previous month"> << </button>
                             <button id="calendar-today" type="button">Today</button>
-                            <button id="calendar-next-month" type="button" aria-label="Next month">Next</button>
+                            <button id="calendar-next-month" type="button" aria-label="Next month"> >> </button>
                         </div>
                         <h2 id="calendar-month-label"></h2>
-                    </div>
-                    <div class="calendar-legend" aria-label="Calendar legend">
-                        <span><strong aria-hidden="true">&#10003;</strong> Schedule issued</span>
-                        <span>Number shows interviews and events</span>
                     </div>
                     <div class="calendar-weekdays" aria-hidden="true">
                         <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
                     </div>
                     <div id="calendar-grid" class="calendar-grid" aria-label="Calendar dates"></div>
+                    <section id="calendar-event-popup" class="calendar-event-popup" role="dialog" aria-labelledby="calendar-event-popup-title" hidden>
+                        <div class="calendar-event-popup-heading">
+                            <h2 id="calendar-event-popup-title">Add event</h2>
+                            <button id="calendar-event-cancel" type="button">Cancel</button>
+                        </div>
+                        <form id="calendar-event-form" class="calendar-event-form">
+                            <label>
+                                Sponsored by
+                                <span class="calendar-sponsor-suggestion-field">
+                                    <input id="calendar-event-summary" name="summary" type="text" maxlength="255" autocomplete="off" aria-autocomplete="list" aria-controls="approved-sponsor-suggestions" aria-expanded="false" required>
+                                    <span id="approved-sponsor-suggestions" class="calendar-sponsor-suggestions" role="listbox" aria-label="Approved sponsors" hidden></span>
+                                </span>
+                            </label>
+                            <p id="approved-sponsor-suggestions-status" role="status" aria-live="polite"></p>
+                            <label>
+                                End date
+                                <input id="calendar-event-end-date" name="endDate" type="date" required>
+                            </label>
+                            <label>
+                                Sponsorship category
+                                <select id="calendar-event-category" name="category" required>
+                                    <option value="">Select a category</option>
+                                    <option value="Financial">Financial</option>
+                                    <option value="In-Kind">In-Kind</option>
+                                    <option value="Media">Media</option>
+                                    <option value="Promotional">Promotional</option>
+                                </select>
+                            </label>
+                            <label>
+                                Given Budget
+                                <span class="calendar-budget-input">
+                                    <span aria-hidden="true">₱</span>
+                                    <input id="calendar-event-location" name="location" type="text" maxlength="255" required>
+                                </span>
+                            </label>
+                            <label>
+                                Description (optional)
+                                <textarea id="calendar-event-description" name="description" rows="3"></textarea>
+                            </label>
+                            <button type="submit">Add event</button>
+                            <p id="calendar-event-form-status" role="status" aria-live="polite"></p>
+                        </form>
+                    </section>
                 </section>
 
                 <section class="calendar-day-details" aria-live="polite">

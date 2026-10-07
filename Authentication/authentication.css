@@ -172,12 +172,71 @@ form #terms {
   width: 15px;
 }
 
+form .confirm-password-terms {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 form .termscon {
     display: flex;
     align-items: center; 
     flex-direction: row;
      gap: 3px;    
 }
+
+.terms-dialog {
+  width: min(520px, calc(100vw - 40px));
+  max-height: min(75dvh, 600px);
+  padding: 24px;
+  border: 2px solid #bf8d50;
+  border-radius: 12px;
+  color: #093349;
+  background: antiquewhite;
+  box-sizing: border-box;
+}
+
+.terms-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.terms-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.terms-dialog-heading h2 {
+  margin: 0;
+  color: #093349;
+}
+
+.terms-dialog-content {
+  max-height: 55dvh;
+  overflow-y: auto;
+  line-height: 1.6;
+}
+
+.terms-welcome-heading {
+  text-align: center;
+}
+
+.terms-dialog-close {
+  color: #093349;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.terms-dialog-done {
+  display: block;
+  margin: 16px 0 0 auto;
+  padding: 9px 18px;
+  border-radius: 8px;
+  color: antiquewhite;
+  background: #093349;
+}
+
 form h3 {
    color: #093349;
    font-size: 30px;

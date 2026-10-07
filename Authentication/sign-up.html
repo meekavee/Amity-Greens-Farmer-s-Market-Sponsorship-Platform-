@@ -39,15 +39,41 @@
             <label for="pswd">Password<br>
                 <span class="password-field"><input type="password" id="pswd" placeholder="Enter password..." minlength="8" required><button type="button" class="password-toggle" data-target="pswd" aria-label="Show password" title="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></span><br></label>
             
-            <label for="c-pswd">Confirm Password<br>
-                <span class="password-field"><input type="password" id="c-pswd" placeholder="Enter password again..." required><button type="button" class="password-toggle" data-target="c-pswd" aria-label="Show password" title="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></span><br></label>
-
-            <div class="termscon"><input type="checkbox" id="terms" value="yes"></input>
-            <label for="terms">I agree to the <a href="#">terms & conditions</a>.</label> </div>
+            <div class="confirm-password-terms">
+                <label for="c-pswd">Confirm Password<br>
+                    <span class="password-field"><input type="password" id="c-pswd" placeholder="Enter password again..." required><button type="button" class="password-toggle" data-target="c-pswd" aria-label="Show password" title="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></span></label>
+                <div class="termscon"><input type="checkbox" id="terms" value="yes" required>
+                    <label for="terms">I accept the <a href="#" data-open-terms>terms &amp; conditions</a>.</label>
+                </div>
+            </div>
             <button type="submit" data-redirect="../sponsor-pov/frontpage.html"> Sign Up </button>
             <p class="or">or</p>
             <button type="button" data-redirect="sign-in.html">Already have an account? Sign In</button>
             </form>
+
+            <dialog class="terms-dialog" aria-labelledby="terms-dialog-title">
+                <div class="terms-dialog-heading">
+                    <h2 id="terms-dialog-title">Terms &amp; Conditions</h2>
+                    <button type="button" class="terms-dialog-close" data-close-terms aria-label="Close sponsor terms and conditions">&times;</button>
+                </div>
+                <div class="terms-dialog-content">
+                    <h3 class="terms-welcome-heading"><strong>Welcome to Amity Greens!</strong></h3>
+                        <p>These terms explain the basic conditions for using the sponsor account and submitting sponsorship applications through the platform.</p>
+
+                    <p><strong>Your account and profile.</strong> Provide accurate, current information when creating or updating your sponsor profile, including your company or account name and contact details. Keep your sign-in credentials private and tell the Amity Greens team if you believe someone has accessed your account without permission.</p>
+
+                    <p><strong>Sponsorship applications.</strong> You may submit proposals in the available categories: Financial, In-Kind, Media, or Promotional. Make sure the details, proposed amount (if applicable), and budget information you provide are clear and truthful. Submit only information you are authorized to share.</p>
+
+                    <p><strong>Budget outline.</strong> The application form currently records the name of the selected budget-outline file, but does not upload the file contents. Include any information needed to understand your proposal in the application details, and contact Amity Greens if supporting documents are needed.</p>
+
+                    <p><strong>Review and status.</strong> Submitting an application does not guarantee acceptance or approval. The Amity Greens team reviews proposals and may update their status. You can check the application status and its history in the sponsor platform. Any sponsorship arrangement is subject to confirmation and any separate terms agreed with Amity Greens.</p>
+
+                    <p><strong>Responsible use.</strong> Use the platform respectfully and do not submit unlawful, misleading, or irrelevant material. Amity Greens may restrict access to accounts or applications that misuse the platform, subject to applicable requirements.</p>
+
+                    <p><strong>Questions.</strong> For questions about these terms or your sponsorship application, contact the Amity Greens team using its published contact information.</p>
+                </div>
+                <button type="button" class="terms-dialog-done" data-close-terms>Close terms</button>
+            </dialog>
             
         </div>
 
