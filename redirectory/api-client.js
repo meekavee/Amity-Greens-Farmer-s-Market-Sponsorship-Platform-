@@ -21,8 +21,63 @@
     return payload;
   };
 
+  const download = async (path) => {
+    const token = localStorage.getItem(tokenStorageKey);
+    const response = await fetch(`${apiBaseUrl}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error || "The download could not be completed.");
+    }
+
+    return response.blob();
+  };
+
+  const getProfileImage = async () => {
+    const token = localStorage.getItem(tokenStorageKey);
+    if (!token) return null;
+
+    const response = await fetch(`${apiBaseUrl}/profile/image`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error || "The profile image could not be loaded.");
+    }
+
+    return URL.createObjectURL(await response.blob());
+  };
+
+  const uploadProfileImage = async (file) => {
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowedTypes.includes(file.type)) {
+      throw new Error("Choose a JPEG, PNG, or WebP image.");
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      throw new Error("Profile images must be no larger than 2 MB.");
+    }
+
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("The selected image could not be read."));
+      reader.readAsDataURL(file);
+    });
+    const imageData = dataUrl.split(",", 2)[1];
+    await request("/profile/image", {
+      method: "PUT",
+      body: JSON.stringify({ imageData, mimeType: file.type })
+    });
+  };
+
   window.amityGreensApi = {
     request,
+    download,
+    getProfileImage,
+    uploadProfileImage,
     getToken: () => localStorage.getItem(tokenStorageKey),
     getUser: () => {
       try {

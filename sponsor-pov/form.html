@@ -4,6 +4,7 @@
         <meta charset="UTF-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Am⚘ty Greens</title>
+        <link rel="icon" type="image/x-icon" href="../organizer-pov/favicon%20(1).ico">
         <link rel="stylesheet" href="sponsor-perspective.css"/>
         <script src="../redirectory/api-client.js" defer></script>
         <script src="../redirectory/sponsor.js" defer></script>
@@ -21,27 +22,28 @@
   </div>
 </header>
 
+<form class="form" id="sponsorship-application-form">
 <section class="sponsor-form">
   <p class="website-name">Am⚘ty Greens</p>
   <h1 class="title-form">FORM OF SPONSORSHIP</h1>
-<form class="form"><div id="sponsorship-form">
+<div id="sponsorship-form">
   <label for="sponsor-name">⸙ Company/Sponsor Name</label>
-  <input id="sponsor-name" type="text" required></input>
+  <input id="sponsor-name" name="companyName" type="text" maxlength="255" required>
 <hr>
 <div class="rep-name">
 <div id="representative"><label for="first-name">⸙ Representative's First Name</label>
-  <input id="first-name" type="text" autocomplete="given-name" required></input>
+  <input id="first-name" name="representativeFirstName" type="text" maxlength="125" autocomplete="given-name" required>
   </div>
   <div id="representative">
   <label for="last-name">Last Name</label>
-  <input id="last-name" type="text" autocomplete="family-name" required></input></div>
+  <input id="last-name" name="representativeLastName" type="text" maxlength="125" autocomplete="family-name" required></div>
   </div>
 <hr>
   <label for="email-address">⸙ Email Address</label>
-  <input type="email" id="email-address" required></input>
+  <input type="email" id="email-address" name="contactEmail" maxlength="255" required>
 <hr>
   <label for="phone">⸙ Phone Number</label>
-  <input id="phone" type="tel"></input>
+  <input id="phone" name="phone" type="tel" maxlength="40">
   <hr>
   <label for="category">⸙ Sponsorship Category</label>
   <select id="category" name="category" required>
@@ -60,9 +62,11 @@
 
  <label for="budget">⸙ Budget Outline</label>
  <input id="budget" required type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp">
+ <small>Maximum file size: 5 MB. Uploaded outlines are stored with your application.</small>
 </div>
 </section>
-<button class="submit" type="submit" data-redirect="frontpage.html">Submit</button>
+<button class="submit" type="submit">Submit</button>
+<p id="sponsorship-form-status" role="status" aria-live="polite"></p>
 </form>
 
 

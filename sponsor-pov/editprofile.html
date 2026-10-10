@@ -4,6 +4,7 @@
         <meta charset="UTF-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Am⚘ty Greens</title>
+        <link rel="icon" type="image/x-icon" href="../organizer-pov/favicon%20(1).ico">
         <link rel="stylesheet" href="sponsor-perspective.css"/>
         <script src="../redirectory/api-client.js" defer></script>
         <script src="../redirectory/sponsor.js" defer></script>
@@ -26,7 +27,9 @@
 <div id="edit-profile">
  <h2>Edit Profile</h2>
   <div class="avatar"></div>
-  <input type="file" class="avatar-edit" id="avatar" name="avatar" accept="image/png, image/jpeg, image/webp"></input>
+ <label for="avatar">Company logo or profile picture</label>
+ <input type="file" class="avatar-edit" id="avatar" name="avatar" accept="image/png, image/jpeg, image/webp">
+ <p id="avatar-status" role="status" aria-live="polite"></p>
   <label for="account-name">Account Name </label><input id="account-name" type="text"></input>
   <label for="email">Email Address </label><input id="email" type="email"></input>
   <label for="website">Website </label><input id="website" type="url"></input>

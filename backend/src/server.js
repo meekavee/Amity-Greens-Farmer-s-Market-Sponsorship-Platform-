@@ -55,6 +55,45 @@ const getUserGoogleCalendar = async (userId) => {
   return google.calendar({ version: "v3", auth: oauthClient });
 };
 
+const findCalendarConflict = async (connection, startsAt, endsAt, excludeEventId = null) => {
+  const excludedEventClause = excludeEventId === null ? "" : "AND id <> ?";
+  const parameters = excludeEventId === null
+    ? [endsAt, startsAt]
+    : [endsAt, startsAt, excludeEventId];
+  const [events] = await connection.execute(
+    `SELECT id, summary, starts_at, ends_at
+     FROM calendar_events
+     WHERE starts_at < ? AND ends_at > ?
+       AND NOT (TIME(starts_at) = '00:00:00' AND TIME(ends_at) = '00:00:00')
+       ${excludedEventClause}
+     ORDER BY starts_at
+     LIMIT 1
+     FOR UPDATE`,
+    parameters
+  );
+  return events[0] || null;
+};
+
+const sendCalendarConflict = (response, event) => {
+  const startsAt = new Date(event.starts_at);
+  const endsAt = new Date(event.ends_at);
+  const conflictTime = `${startsAt.toLocaleString()}–${endsAt.toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit"
+  })}`;
+  return response.status(409).json({
+    error: `This time overlaps with "${event.summary}" (${conflictTime}). Choose another time.`,
+    conflict: {
+      eventId: event.id,
+      summary: event.summary,
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString()
+    }
+  });
+};
+
+const sponsorAvailabilitySummary = "Amity Greens Sponsor Meeting Availability";
+
 const mailer = process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD
   ? nodemailer.createTransport({
     service: "gmail",
@@ -83,7 +122,7 @@ app.use(cors({
     return callback(new Error("Origin is not allowed by CORS."));
   }
 }));
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "8mb" }));
 
 const sendError = (response, status, message) => {
   response.status(status).json({ error: message });
@@ -140,6 +179,7 @@ const normalizeBudgetAmount = (value) => {
 };
 
 const normalizeEmail = (email) => typeof email === "string" ? email.trim().toLowerCase() : "";
+const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 const hashVerificationToken = (token) => crypto
   .createHash("sha256")
@@ -193,13 +233,18 @@ const getApplication = async (applicationId) => {
       a.details,
       a.proposed_amount,
       a.budget_reference,
+      a.budget_outline_data IS NOT NULL AS has_budget_outline,
       a.status,
+      a.google_form_sync_status,
+      a.google_form_response_id,
+      a.google_form_sync_error,
       a.submitted_at,
       a.updated_at,
-      u.email AS sponsor_email,
-      p.company_name,
-      p.representative_name,
-      p.phone AS sponsor_phone
+      COALESCE(a.contact_email, u.email) AS contact_email,
+      COALESCE(a.contact_email, u.email) AS sponsor_email,
+      COALESCE(a.company_name, p.company_name) AS company_name,
+      COALESCE(a.representative_name, p.representative_name) AS representative_name,
+      COALESCE(a.phone, p.phone) AS sponsor_phone
     FROM sponsorship_applications a
     INNER JOIN users u ON u.id = a.sponsor_id
     LEFT JOIN sponsor_profiles p ON p.user_id = a.sponsor_id
@@ -384,6 +429,66 @@ app.get("/api/me", requireAuth, async (request, response, next) => {
   }
 });
 
+app.get("/api/profile/image", requireAuth, async (request, response, next) => {
+  try {
+    const [users] = await pool.execute(
+      "SELECT profile_image_data, profile_image_mime_type FROM users WHERE id = ?",
+      [request.user.sub]
+    );
+
+    if (!users[0]?.profile_image_data || !users[0].profile_image_mime_type) {
+      return sendError(response, 404, "No profile image has been uploaded.");
+    }
+
+    response.set({
+      "Cache-Control": "private, no-store",
+      "Content-Type": users[0].profile_image_mime_type,
+      "X-Content-Type-Options": "nosniff"
+    });
+    return response.send(users[0].profile_image_data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put("/api/profile/image", requireAuth, async (request, response, next) => {
+  try {
+    const { imageData, mimeType } = request.body;
+    const allowedMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+    if (typeof imageData !== "string"
+      || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(imageData)
+      || !allowedMimeTypes.has(mimeType)) {
+      return sendError(response, 400, "Upload a valid JPEG, PNG, or WebP image.");
+    }
+
+    const imageBuffer = Buffer.from(imageData, "base64");
+    const isPng = mimeType === "image/png"
+      && imageBuffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    const isJpeg = mimeType === "image/jpeg"
+      && imageBuffer[0] === 0xff
+      && imageBuffer[1] === 0xd8
+      && imageBuffer[2] === 0xff;
+    const isWebp = mimeType === "image/webp"
+      && imageBuffer.toString("ascii", 0, 4) === "RIFF"
+      && imageBuffer.toString("ascii", 8, 12) === "WEBP";
+
+    if (imageBuffer.length === 0 || imageBuffer.length > 2 * 1024 * 1024) {
+      return sendError(response, 400, "Profile images must be no larger than 2 MB.");
+    }
+    if (!isPng && !isJpeg && !isWebp) {
+      return sendError(response, 400, "The uploaded file does not match its image type.");
+    }
+
+    await pool.execute(
+      "UPDATE users SET profile_image_data = ?, profile_image_mime_type = ? WHERE id = ?",
+      [imageBuffer, mimeType, request.user.sub]
+    );
+    return response.json({ message: "Profile image updated." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.get("/api/profile", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
     const [profiles] = await pool.execute(
@@ -439,14 +544,36 @@ app.put("/api/profile", requireAuth, requireRole("sponsor"), async (request, res
 app.post("/api/applications", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
     const {
+      companyName,
+      representativeFirstName,
+      representativeLastName,
+      contactEmail,
+      phone = null,
       category,
       details,
       proposedAmount = null,
-      budgetReference = null
+      budgetReference: requestedBudgetReference = null,
+      budgetFile = null
     } = request.body;
+    let budgetReference = requestedBudgetReference;
 
-    if (!isNonEmptyString(category) || !isNonEmptyString(details)) {
-      return sendError(response, 400, "Category and details are required.");
+    const representativeName = [representativeFirstName, representativeLastName]
+      .filter(isNonEmptyString)
+      .map((name) => name.trim())
+      .join(" ");
+    const normalizedContactEmail = normalizeEmail(contactEmail);
+
+    if (!isNonEmptyString(companyName) || companyName.trim().length > 255
+      || !isNonEmptyString(representativeFirstName) || representativeFirstName.trim().length > 125
+      || !isNonEmptyString(representativeLastName) || representativeLastName.trim().length > 125
+      || !isValidEmail(normalizedContactEmail) || normalizedContactEmail.length > 255
+      || !["Financial", "In-Kind", "Media", "Promotional"].includes(category)
+      || !isNonEmptyString(details) || details.length > 20000) {
+      return sendError(response, 400, "Enter valid sponsor details, contact information, category, and proposal details.");
+    }
+
+    if (phone !== null && (typeof phone !== "string" || phone.length > 40)) {
+      return sendError(response, 400, "Phone number must be 40 characters or fewer.");
     }
 
     if (proposedAmount !== null && (
@@ -465,11 +592,65 @@ app.post("/api/applications", requireAuth, requireRole("sponsor"), async (reques
       return sendError(response, 400, "Budget plan filename must be 500 characters or fewer.");
     }
 
+    let budgetOutlineData = null;
+    let budgetOutlineMimeType = null;
+    if (budgetFile !== null) {
+      const allowedDocumentTypes = {
+        pdf: "application/pdf",
+        doc: "application/msword",
+        docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        xls: "application/vnd.ms-excel",
+        xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        png: "image/png",
+        jpg: "image/jpeg",
+        jpeg: "image/jpeg",
+        webp: "image/webp"
+      };
+      const fileExtension = typeof budgetFile.name === "string"
+        ? budgetFile.name.split(".").pop().toLowerCase()
+        : "";
+      const expectedMimeType = allowedDocumentTypes[fileExtension];
+      const base64Data = budgetFile.data;
+
+      if (!expectedMimeType
+        || typeof budgetFile.name !== "string"
+        || budgetFile.name.length > 255
+        || /[\u0000-\u001f\u007f/\\]/.test(budgetFile.name)
+        || typeof budgetFile.mimeType !== "string"
+        || (budgetFile.mimeType && budgetFile.mimeType !== expectedMimeType)
+        || typeof base64Data !== "string"
+        || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64Data)) {
+        return sendError(response, 400, "Upload a supported budget document with a valid filename and file type.");
+      }
+
+      budgetOutlineData = Buffer.from(base64Data, "base64");
+      if (budgetOutlineData.length === 0 || budgetOutlineData.length > 5 * 1024 * 1024
+        || budgetOutlineData.toString("base64") !== base64Data) {
+        return sendError(response, 400, "Budget documents must be non-empty and no larger than 5 MB.");
+      }
+      budgetReference = budgetFile.name;
+      budgetOutlineMimeType = expectedMimeType;
+    }
+
     const [result] = await pool.execute(
       `INSERT INTO sponsorship_applications
-        (sponsor_id, category, details, proposed_amount, budget_reference)
-       VALUES (?, ?, ?, ?, ?)`,
-      [request.user.sub, category.trim(), details.trim(), proposedAmount, budgetReference]
+        (sponsor_id, company_name, representative_name, contact_email, phone,
+         category, details, proposed_amount, budget_reference,
+         budget_outline_mime_type, budget_outline_data)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        request.user.sub,
+        companyName.trim(),
+        representativeName,
+        normalizedContactEmail,
+        phone ? phone.trim() : null,
+        category.trim(),
+        details.trim(),
+        proposedAmount,
+        budgetReference,
+        budgetOutlineMimeType,
+        budgetOutlineData
+      ]
     );
 
     await pool.execute(
@@ -479,8 +660,66 @@ app.post("/api/applications", requireAuth, requireRole("sponsor"), async (reques
       [result.insertId, request.user.sub]
     );
 
+    let googleFormSync = { status: "not_configured", error: null };
+    const formUrl = process.env.GOOGLE_FORMS_WEB_APP_URL;
+    const formSecret = process.env.GOOGLE_FORMS_SHARED_SECRET;
+
+    if (formUrl || formSecret) {
+      if (!formUrl || !formSecret) {
+        googleFormSync = {
+          status: "failed",
+          error: "Google Forms sync requires both GOOGLE_FORMS_WEB_APP_URL and GOOGLE_FORMS_SHARED_SECRET."
+        };
+      } else {
+        try {
+          const formResponse = await fetch(formUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              secret: formSecret,
+              response: {
+                companyName: companyName.trim(),
+                representativeFirstName: representativeFirstName.trim(),
+                representativeLastName: representativeLastName.trim(),
+                contactEmail: normalizedContactEmail,
+                phone: phone ? phone.trim() : "",
+                category: category.trim(),
+                details: details.trim(),
+                proposedAmount: proposedAmount === null ? "" : String(proposedAmount),
+                budgetReference: budgetReference || ""
+              },
+              budgetFile: budgetOutlineData ? {
+                name: budgetReference,
+                mimeType: budgetOutlineMimeType,
+                data: budgetOutlineData.toString("base64")
+              } : null
+            }),
+            signal: AbortSignal.timeout(60000)
+          });
+          const payload = await formResponse.json();
+
+          if (!formResponse.ok || payload.status !== "ok" || !payload.responseId) {
+            throw new Error(payload.error || `Google Forms returned HTTP ${formResponse.status}.`);
+          }
+
+          googleFormSync = { status: "synced", responseId: payload.responseId, error: null };
+        } catch (error) {
+          console.error("Sponsorship application was saved, but Google Forms sync failed.", error);
+          googleFormSync = { status: "failed", error: error.message.slice(0, 500) };
+        }
+      }
+
+      await pool.execute(
+        `UPDATE sponsorship_applications
+         SET google_form_sync_status = ?, google_form_response_id = ?, google_form_sync_error = ?
+         WHERE id = ?`,
+        [googleFormSync.status, googleFormSync.responseId || null, googleFormSync.error, result.insertId]
+      );
+    }
+
     return response.status(201).json({
-      application: await getApplication(result.insertId)
+      application: await getApplication(result.insertId),
+      googleFormSync
     });
   } catch (error) {
     return next(error);
@@ -522,7 +761,9 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
       LEFT JOIN sponsor_profiles p ON p.user_id = a.sponsor_id`;
     const selectClause = `SELECT a.id, a.sponsor_id, a.category, a.details, a.proposed_amount,
       a.budget_reference, a.status, a.submitted_at, a.updated_at,
-      u.email AS sponsor_email, p.company_name, p.representative_name
+      COALESCE(a.contact_email, u.email) AS sponsor_email,
+      COALESCE(a.company_name, p.company_name) AS company_name,
+      COALESCE(a.representative_name, p.representative_name) AS representative_name
       ${fromClause}`;
 
     if (request.user.role === "sponsor") {
@@ -541,7 +782,9 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     }
 
     if (search) {
-      conditions.push("(p.company_name LIKE ? OR p.representative_name LIKE ? OR u.email LIKE ?)");
+      conditions.push(`(COALESCE(a.company_name, p.company_name) LIKE ?
+        OR COALESCE(a.representative_name, p.representative_name) LIKE ?
+        OR COALESCE(a.contact_email, u.email) LIKE ?)`);
       values.push(`%${search}%`, `%${search}%`, `%${search}%`);
     }
 
@@ -587,6 +830,36 @@ app.get("/api/applications/:id", requireAuth, async (request, response, next) =>
   }
 });
 
+app.get("/api/applications/:id/budget-outline", requireAuth, async (request, response, next) => {
+  try {
+    if (!/^\d+$/.test(request.params.id)) {
+      return sendError(response, 400, "Application ID must be a positive integer.");
+    }
+
+    const [rows] = await pool.execute(
+      `SELECT sponsor_id, budget_reference, budget_outline_mime_type, budget_outline_data
+       FROM sponsorship_applications
+       WHERE id = ?`,
+      [request.params.id]
+    );
+    const application = rows[0];
+    if (!application || (request.user.role === "sponsor" && application.sponsor_id !== request.user.sub)) {
+      return sendError(response, 404, "Application not found.");
+    }
+    if (!application.budget_outline_data) {
+      return sendError(response, 404, "No budget outline was uploaded for this application.");
+    }
+
+    return response
+      .attachment(application.budget_reference || "budget-outline")
+      .type(application.budget_outline_mime_type || "application/octet-stream")
+      .set("X-Content-Type-Options", "nosniff")
+      .send(application.budget_outline_data);
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.get("/api/applications/:id/history", requireAuth, async (request, response, next) => {
   try {
     const application = await getApplication(request.params.id);
@@ -611,6 +884,47 @@ app.get("/api/applications/:id/history", requireAuth, async (request, response, 
   }
 });
 
+app.get("/api/notifications", requireAuth, requireRole("sponsor"), async (request, response, next) => {
+  try {
+    const [notifications] = await pool.execute(
+      `SELECT id, notification_type, title, message, related_application_id,
+              related_calendar_event_id, read_at, created_at
+       FROM notifications
+       WHERE user_id = ?
+       ORDER BY created_at DESC, id DESC
+       LIMIT 50`,
+      [request.user.sub]
+    );
+
+    return response.json({ notifications });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.patch("/api/notifications/:id/read", requireAuth, requireRole("sponsor"), async (request, response, next) => {
+  try {
+    if (!/^\d+$/.test(request.params.id)) {
+      return sendError(response, 400, "Notification ID must be a positive integer.");
+    }
+
+    const [result] = await pool.execute(
+      `UPDATE notifications
+       SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP)
+       WHERE id = ? AND user_id = ?`,
+      [request.params.id, request.user.sub]
+    );
+
+    if (result.affectedRows === 0) {
+      return sendError(response, 404, "Notification not found.");
+    }
+
+    return response.json({ message: "Notification marked as read." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"), async (request, response, next) => {
   const connection = await pool.getConnection();
 
@@ -624,7 +938,7 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
 
     await connection.beginTransaction();
     const [applications] = await connection.execute(
-      "SELECT status FROM sponsorship_applications WHERE id = ? FOR UPDATE",
+      "SELECT status, sponsor_id FROM sponsorship_applications WHERE id = ? FOR UPDATE",
       [request.params.id]
     );
 
@@ -643,6 +957,24 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
        VALUES (?, ?, ?, ?, ?)`,
       [request.params.id, request.user.sub, applications[0].status, status, remarks]
     );
+
+    if (applications[0].status !== status) {
+      const isApproved = status === "approved";
+      await connection.execute(
+        `INSERT INTO notifications
+          (user_id, notification_type, title, message, related_application_id)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          applications[0].sponsor_id,
+          `application_${status}`,
+          `Application ${status}`,
+          isApproved
+            ? "Your sponsorship application has been approved."
+            : "Your sponsorship application has been rejected.",
+          request.params.id
+        ]
+      );
+    }
 
     await connection.commit();
     return response.json({ application: await getApplication(request.params.id) });
@@ -727,7 +1059,8 @@ app.get("/api/calendar/events", requireAuth, async (request, response, next) => 
   try {
     const [events] = await pool.execute(
       `SELECT events.id, events.google_event_id, events.summary, events.description, events.location, events.category,
-              events.starts_at, events.ends_at, events.created_at,
+              events.application_id, events.starts_at, events.ends_at, events.created_at,
+              applications.company_name AS sponsor_company_name,
               transactions.id AS budget_id, transactions.approval_status, transactions.amount AS budget_amount,
               DATE_FORMAT(events.starts_at, '%Y-%m-%d') AS start_date,
               CASE
@@ -737,11 +1070,466 @@ app.get("/api/calendar/events", requireAuth, async (request, response, next) => 
               END AS end_date,
               CASE WHEN TIME(events.starts_at) = '00:00:00' AND TIME(events.ends_at) = '00:00:00' THEN TRUE ELSE FALSE END AS all_day
        FROM calendar_events AS events
+       LEFT JOIN sponsorship_applications AS applications ON applications.id = events.application_id
        LEFT JOIN budget_transactions AS transactions ON transactions.calendar_event_id = events.id
        ORDER BY events.starts_at ASC`
     );
 
     return response.json({ events });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/calendar/availability", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const { startsAt, endsAt, location = "" } = request.body;
+    const startDate = new Date(startsAt);
+    const endDate = new Date(endsAt);
+    if (!Number.isFinite(startDate.getTime())
+      || !Number.isFinite(endDate.getTime())
+      || endDate <= startDate
+      || startDate <= new Date()
+      || typeof location !== "string"
+      || !location.trim()
+      || location.trim().length > 255) {
+      return sendError(response, 400, "Choose a future availability time and a valid location.");
+    }
+
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const conflict = await findCalendarConflict(connection, startDate, endDate);
+      if (conflict) {
+        await connection.rollback();
+        return sendCalendarConflict(response, conflict);
+      }
+
+      const [result] = await connection.execute(
+        `INSERT INTO calendar_events
+          (created_by_user_id, summary, description, location, starts_at, ends_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          request.user.sub,
+          sponsorAvailabilitySummary,
+          "Open meeting time published by the organizer for approved sponsors.",
+          location.trim(),
+          startDate,
+          endDate
+        ]
+      );
+      await connection.commit();
+      return response.status(201).json({
+        availability: {
+          id: result.insertId,
+          startsAt: startDate,
+          endsAt: endDate,
+          location: location.trim()
+        }
+      });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async (request, response, next) => {
+  try {
+    const [applications] = await pool.execute(
+      `SELECT id, company_name, category
+       FROM sponsorship_applications
+       WHERE sponsor_id = ? AND status = 'approved'
+       ORDER BY company_name, id`,
+      [request.user.sub]
+    );
+    const [availability] = await pool.execute(
+      `SELECT id, starts_at, ends_at, location
+       FROM calendar_events
+       WHERE summary = ?
+         AND application_id IS NULL
+         AND starts_at > CURRENT_TIMESTAMP
+       ORDER BY starts_at`,
+      [sponsorAvailabilitySummary]
+    );
+    return response.json({ applications, availability });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponsor"), async (request, response, next) => {
+  try {
+    const { applicationId } = request.body;
+    if (!/^\d+$/.test(request.params.id) || !/^\d+$/.test(String(applicationId))) {
+      return sendError(response, 400, "Choose a valid available time and approved application.");
+    }
+
+    const [applications] = await pool.execute(
+      `SELECT id, company_name, status
+       FROM sponsorship_applications
+       WHERE id = ? AND sponsor_id = ? AND status = 'approved'`,
+      [applicationId, request.user.sub]
+    );
+    const application = applications[0];
+    if (!application) {
+      return sendError(response, 404, "Approved sponsor application not found.");
+    }
+
+    const connection = await pool.getConnection();
+    let bookedSlot;
+    try {
+      await connection.beginTransaction();
+      const [slots] = await connection.execute(
+        `SELECT id, created_by_user_id, google_event_id, starts_at, ends_at, location
+         FROM calendar_events
+         WHERE id = ? AND summary = ? AND application_id IS NULL
+         FOR UPDATE`,
+        [request.params.id, sponsorAvailabilitySummary]
+      );
+      const slot = slots[0];
+      if (!slot || new Date(slot.starts_at) <= new Date()) {
+        await connection.rollback();
+        return sendError(response, 409, "That organizer availability is no longer open. Refresh the schedule and choose another time.");
+      }
+
+      const conflict = await findCalendarConflict(
+        connection,
+        new Date(slot.starts_at),
+        new Date(slot.ends_at),
+        slot.id
+      );
+      if (conflict) {
+        await connection.rollback();
+        return sendCalendarConflict(response, conflict);
+      }
+
+      await connection.execute(
+        `UPDATE calendar_events
+         SET summary = ?, application_id = ?
+         WHERE id = ?`,
+        [
+          `Amity Greens Sponsor Meeting - ${application.company_name}`.slice(0, 255),
+          application.id,
+          slot.id
+        ]
+      );
+      const meetingTime = new Date(slot.starts_at).toLocaleString(undefined, {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit"
+      });
+      await connection.execute(
+        `INSERT INTO notifications
+          (user_id, notification_type, title, message, related_application_id, related_calendar_event_id)
+         VALUES (?, 'meeting_scheduled', 'Sponsor meeting confirmed', ?, ?, ?)`,
+        [
+          request.user.sub,
+          `Your sponsorship meeting is confirmed for ${meetingTime}${slot.location ? ` at ${slot.location}` : ""}.`,
+          application.id,
+          slot.id
+        ]
+      );
+      bookedSlot = slot;
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+
+    let calendarSyncWarning = null;
+    if (bookedSlot.google_event_id) {
+      try {
+        const calendar = await getUserGoogleCalendar(bookedSlot.created_by_user_id);
+        if (calendar) {
+          await calendar.events.update({
+            calendarId: "primary",
+            eventId: bookedSlot.google_event_id,
+            requestBody: {
+              summary: `Amity Greens Sponsor Meeting - ${application.company_name}`.slice(0, 255),
+              location: bookedSlot.location || "",
+              start: { dateTime: new Date(bookedSlot.starts_at).toISOString() },
+              end: { dateTime: new Date(bookedSlot.ends_at).toISOString() }
+            }
+          });
+        } else {
+          calendarSyncWarning = "The meeting is booked in the platform, but its Google Calendar event could not be reached.";
+        }
+      } catch (error) {
+        calendarSyncWarning = "The meeting is booked in the platform, but Google Calendar sync failed.";
+        console.error("Sponsor meeting booked without Google Calendar sync.", error);
+      }
+    }
+
+    return response.json({
+      message: "Your meeting is scheduled.",
+      calendarSyncWarning,
+      event: {
+        id: bookedSlot.id,
+        applicationId: application.id,
+        startsAt: bookedSlot.starts_at,
+        endsAt: bookedSlot.ends_at,
+        location: bookedSlot.location
+      }
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/calendar/meetings", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const { applicationId, startsAt, endsAt, location = "", description = "" } = request.body;
+    const startDate = new Date(startsAt);
+    const endDate = new Date(endsAt);
+
+    if (!/^\d+$/.test(String(applicationId))
+      || !Number.isFinite(startDate.getTime())
+      || !Number.isFinite(endDate.getTime())
+      || endDate <= startDate
+      || startDate <= new Date()
+      || typeof location !== "string"
+      || location.trim().length > 255
+      || typeof description !== "string"
+      || description.length > 5000) {
+      return sendError(response, 400, "Choose an approved sponsor, a future meeting time, and valid location and description.");
+    }
+
+    const [applications] = await pool.execute(
+      `SELECT id, sponsor_id, company_name, representative_name, contact_email, status
+       FROM sponsorship_applications
+       WHERE id = ? AND status = 'approved'`,
+      [applicationId]
+    );
+    const application = applications[0];
+    if (!application) {
+      return sendError(response, 404, "Approved sponsor application not found.");
+    }
+
+    const connection = await pool.getConnection();
+    let googleEventId = null;
+    let calendar = null;
+    let calendarSyncWarning = null;
+    const summary = `Amity Greens Sponsor Meeting - ${application.company_name}`.slice(0, 255);
+    try {
+      await connection.beginTransaction();
+      const conflict = await findCalendarConflict(connection, startDate, endDate);
+      if (conflict) {
+        await connection.rollback();
+        return sendCalendarConflict(response, conflict);
+      }
+
+      try {
+        calendar = await getUserGoogleCalendar(request.user.sub);
+      } catch (error) {
+        calendarSyncWarning = "The meeting will be saved in the platform, but Google Calendar could not be reached. Reconnect Google Calendar to sync it.";
+        console.error("Could not connect to Google Calendar while scheduling a sponsor meeting.", error);
+      }
+      if (calendar) {
+        try {
+          const googleEvent = await calendar.events.insert({
+            calendarId: "primary",
+            requestBody: {
+              summary,
+              description: description.trim(),
+              location: location.trim(),
+              start: { dateTime: startDate.toISOString() },
+              end: { dateTime: endDate.toISOString() }
+            }
+          });
+          googleEventId = googleEvent.data.id || null;
+        } catch (error) {
+          calendarSyncWarning = "The meeting was saved in the platform, but Google Calendar sync failed. Reconnect Google Calendar to sync it.";
+          console.error("Sponsor meeting was saved without Google Calendar sync.", error);
+          calendar = null;
+        }
+      }
+
+      const [result] = await connection.execute(
+        `INSERT INTO calendar_events
+          (created_by_user_id, google_event_id, summary, description, location, application_id, starts_at, ends_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          request.user.sub,
+          googleEventId,
+          summary,
+          description.trim(),
+          location.trim(),
+          application.id,
+          startDate,
+          endDate
+        ]
+      );
+      const meetingTime = startDate.toLocaleString(undefined, {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit"
+      });
+      await connection.execute(
+        `INSERT INTO notifications
+          (user_id, notification_type, title, message, related_application_id, related_calendar_event_id)
+         VALUES (?, 'meeting_scheduled', 'Sponsor meeting scheduled', ?, ?, ?)`,
+        [
+          application.sponsor_id,
+          `Your sponsorship meeting is scheduled for ${meetingTime}${location.trim() ? ` at ${location.trim()}` : ""}.`,
+          application.id,
+          result.insertId
+        ]
+      );
+      await connection.commit();
+
+      return response.status(201).json({
+        event: { id: result.insertId, googleEventId, applicationId: application.id },
+        calendarSyncWarning
+      });
+    } catch (error) {
+      await connection.rollback();
+      if (googleEventId && calendar) {
+        await calendar.events.delete({ calendarId: "primary", eventId: googleEventId }).catch((deleteError) => {
+          console.error("Could not remove the unsaved Google Calendar meeting.", deleteError);
+        });
+      }
+      throw error;
+    } finally {
+      connection.release();
+    }
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put("/api/calendar/meetings/:id", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const { startsAt, endsAt, location = "", description = "" } = request.body;
+    const startDate = new Date(startsAt);
+    const endDate = new Date(endsAt);
+
+    if (!/^\d+$/.test(request.params.id)
+      || !Number.isFinite(startDate.getTime())
+      || !Number.isFinite(endDate.getTime())
+      || endDate <= startDate
+      || startDate <= new Date()
+      || typeof location !== "string"
+      || location.trim().length > 255
+      || typeof description !== "string"
+      || description.length > 5000) {
+      return sendError(response, 400, "Choose a future meeting time and valid location and description.");
+    }
+
+    const connection = await pool.getConnection();
+    let calendar = null;
+    let calendarSyncWarning = null;
+    try {
+      await connection.beginTransaction();
+      const [events] = await connection.execute(
+        `SELECT events.google_event_id, events.created_by_user_id, events.application_id,
+                events.starts_at, events.ends_at, events.location, events.description,
+                applications.sponsor_id, applications.company_name
+         FROM calendar_events AS events
+         INNER JOIN sponsorship_applications AS applications ON applications.id = events.application_id
+         WHERE events.id = ? AND applications.status = 'approved'
+         FOR UPDATE`,
+        [request.params.id]
+      );
+      const event = events[0];
+      if (!event) {
+        await connection.rollback();
+        return sendError(response, 404, "Meeting with an approved sponsor not found.");
+      }
+
+      const conflict = await findCalendarConflict(connection, startDate, endDate, request.params.id);
+      if (conflict) {
+        await connection.rollback();
+        return sendCalendarConflict(response, conflict);
+      }
+
+      const wasRescheduled = new Date(event.starts_at).getTime() !== startDate.getTime()
+        || new Date(event.ends_at).getTime() !== endDate.getTime()
+        || event.location !== location.trim()
+        || event.description !== description.trim();
+
+      if (event.google_event_id) {
+        try {
+          calendar = await getUserGoogleCalendar(event.created_by_user_id);
+          if (!calendar) {
+            calendarSyncWarning = "The meeting was updated in the platform, but its Google Calendar event could not be reached. Reconnect Google Calendar to sync it.";
+          }
+        } catch (error) {
+          calendarSyncWarning = "The meeting was updated in the platform, but Google Calendar could not be reached. Reconnect Google Calendar to sync it.";
+          console.error("Could not connect to Google Calendar while updating a sponsor meeting.", error);
+        }
+      }
+
+      if (calendar) {
+        try {
+          await calendar.events.update({
+            calendarId: "primary",
+            eventId: event.google_event_id,
+            requestBody: {
+              summary: `Amity Greens Sponsor Meeting - ${event.company_name}`.slice(0, 255),
+              description: description.trim(),
+              location: location.trim(),
+              start: { dateTime: startDate.toISOString() },
+              end: { dateTime: endDate.toISOString() }
+            }
+          });
+        } catch (error) {
+          calendarSyncWarning = "The meeting was updated in the platform, but Google Calendar sync failed. Reconnect Google Calendar to sync it.";
+          console.error("Sponsor meeting was updated without Google Calendar sync.", error);
+        }
+      }
+
+      await connection.execute(
+        `UPDATE calendar_events
+         SET starts_at = ?, ends_at = ?, location = ?, description = ?
+         WHERE id = ?`,
+        [startDate, endDate, location.trim(), description.trim(), request.params.id]
+      );
+      if (wasRescheduled) {
+        const meetingTime = startDate.toLocaleString(undefined, {
+          weekday: "long",
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit"
+        });
+        await connection.execute(
+          `INSERT INTO notifications
+            (user_id, notification_type, title, message, related_application_id, related_calendar_event_id)
+           VALUES (?, 'meeting_rescheduled', 'Sponsor meeting rescheduled', ?, ?, ?)`,
+          [
+            event.sponsor_id,
+            `Your sponsorship meeting has been rescheduled to ${meetingTime}${location.trim() ? ` at ${location.trim()}` : ""}.`,
+            event.application_id,
+            request.params.id
+          ]
+        );
+      }
+      await connection.commit();
+      return response.json({
+        message: "Sponsor meeting updated.",
+        rescheduled: wasRescheduled,
+        calendarSyncWarning
+      });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
   } catch (error) {
     return next(error);
   }
@@ -1041,39 +1829,50 @@ app.post("/api/calendar/events", requireAuth, requireRole("organizer"), async (r
       return sendError(response, 400, "Summary and valid start/end dates are required; the end must be after the start.");
     }
 
-    const [storedTokens] = await pool.execute(
-      "SELECT access_token, refresh_token, expiry_date FROM google_calendar_tokens WHERE user_id = ?",
-      [request.user.sub]
-    );
-    const storedToken = storedTokens[0];
-
-    if (!storedToken) {
-      return sendError(response, 409, "Connect Google Calendar before creating events.");
-    }
-
-    const oauthClient = getGoogleOAuthClient();
-    oauthClient.setCredentials({
-      access_token: storedToken.access_token,
-      refresh_token: storedToken.refresh_token,
-      expiry_date: storedToken.expiry_date
-    });
-    const calendar = google.calendar({ version: "v3", auth: oauthClient });
-    const googleEvent = await calendar.events.insert({
-      calendarId: "primary",
-      requestBody: {
-        summary,
-        description,
-        location,
-        transparency: "transparent",
-        start: googleStart,
-        end: googleEnd
-      }
-    });
-    const event = googleEvent.data;
-
     const connection = await pool.getConnection();
+    let calendar;
+    let event;
     try {
       await connection.beginTransaction();
+      if (!allDay) {
+        const conflict = await findCalendarConflict(connection, startDate, endDate);
+        if (conflict) {
+          await connection.rollback();
+          return sendCalendarConflict(response, conflict);
+        }
+      }
+
+      const [storedTokens] = await connection.execute(
+        "SELECT access_token, refresh_token, expiry_date FROM google_calendar_tokens WHERE user_id = ?",
+        [request.user.sub]
+      );
+      const storedToken = storedTokens[0];
+
+      if (!storedToken) {
+        await connection.rollback();
+        return sendError(response, 409, "Connect Google Calendar before creating events.");
+      }
+
+      const oauthClient = getGoogleOAuthClient();
+      oauthClient.setCredentials({
+        access_token: storedToken.access_token,
+        refresh_token: storedToken.refresh_token,
+        expiry_date: storedToken.expiry_date
+      });
+      calendar = google.calendar({ version: "v3", auth: oauthClient });
+      const googleEvent = await calendar.events.insert({
+        calendarId: "primary",
+        requestBody: {
+          summary,
+          description,
+          location,
+          transparency: "transparent",
+          start: googleStart,
+          end: googleEnd
+        }
+      });
+      event = googleEvent.data;
+
       const [result] = await connection.execute(
         `INSERT INTO calendar_events
           (created_by_user_id, google_event_id, summary, description, location, category, starts_at, ends_at)
@@ -1106,7 +1905,7 @@ app.post("/api/calendar/events", requireAuth, requireRole("organizer"), async (r
       });
     } catch (error) {
       await connection.rollback();
-      if (event.id) {
+      if (event?.id && calendar) {
         await calendar.events.delete({ calendarId: "primary", eventId: event.id }).catch((deleteError) => {
           console.error("Could not remove the unsaved Google Calendar event.", deleteError);
         });

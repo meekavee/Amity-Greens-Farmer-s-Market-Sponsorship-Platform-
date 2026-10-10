@@ -67,9 +67,57 @@ body{
   height: 150px;
   align-self: center;
   margin: 50px 0 10px 0;
-  object-fit: fill;
+  object-fit: cover;
   display: flex;
   justify-self: center;
+}
+
+.organizer-profile-page {
+  box-sizing: border-box;
+  padding: 120px 24px 32px;
+}
+
+.organizer-profile-card {
+  width: min(620px, 90%);
+  margin: 0 auto;
+  padding: 28px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: #093349;
+  background: antiquewhite;
+  border: 1px solid #093349;
+  border-radius: 10px;
+}
+
+.organizer-profile-card h2 {
+  margin: 0;
+}
+
+.organizer-profile-card > img {
+  width: 180px;
+  height: 180px;
+  border: 2px solid #093349;
+  border-radius: 50%;
+  background: #eec894;
+  object-fit: cover;
+}
+
+.organizer-profile-card label {
+  font-weight: bold;
+}
+
+.organizer-profile-card input[type="file"] {
+  max-width: 100%;
+}
+
+.organizer-profile-email,
+.organizer-profile-hint,
+#organizer-profile-status {
+  margin: 0;
+  text-align: center;
 }
 
 .drawer p {
@@ -818,6 +866,7 @@ table .date {
 
 .calendar-month-controls {
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .calendar-month-controls button {
@@ -834,6 +883,16 @@ table .date {
 .calendar-month-controls button:hover {
   color: antiquewhite;
   background: #093349;
+}
+
+#calendar-add-meeting {
+  white-space: nowrap;
+}
+
+#calendar-meeting-sponsor-status {
+  margin: -7px 0 10px;
+  color: #4d7287;
+  font-size: 12px;
 }
 
 .calendar-legend {
@@ -950,6 +1009,7 @@ table .date {
 
 .calendar-tooltip {
   position: absolute;
+  z-index: 1;
   top: calc(100% + 3px);
   left: 0;
   display: none;
@@ -962,7 +1022,7 @@ table .date {
   color: #062332;
   background: #fffaf2;
   box-shadow: 0 5px 18px #06233240;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .calendar-day[data-column="3"] .calendar-tooltip,
@@ -1233,6 +1293,80 @@ table .date {
   font-size: 13px;
 }
 
+#calendar-meeting-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 1px solid #c89b62;
+  border-radius: 8px;
+  color: #062332;
+  background: antiquewhite;
+  box-shadow: 0 8px 28px #06233255;
+}
+
+#calendar-meeting-dialog::backdrop {
+  background: #06233288;
+}
+
+.calendar-meeting-form {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+}
+
+.calendar-meeting-form h2 {
+  margin: 0;
+  color: #062332;
+  font-size: 20px;
+}
+
+.calendar-meeting-form label {
+  display: grid;
+  gap: 5px;
+  color: #062332;
+  font-size: 13px;
+}
+
+.calendar-meeting-form input,
+.calendar-meeting-form select,
+.calendar-meeting-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px;
+  border: 1px solid #9f865f;
+  border-radius: 4px;
+  color: #062332;
+  background: #fffaf2;
+  font: inherit;
+}
+
+.calendar-meeting-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.calendar-meeting-actions button {
+  padding: 8px 12px;
+  border: 1px solid #093349;
+  border-radius: 5px;
+  color: antiquewhite;
+  background: #093349;
+  cursor: pointer;
+}
+
+#calendar-meeting-status {
+  margin: 0;
+  color: #8b2e23;
+  font-size: 13px;
+}
+
+.calendar-meeting-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .calendar-selected-event,
 .calendar-no-events {
   margin: 0;
@@ -1308,6 +1442,21 @@ table .date {
 
   .calendar-card {
     padding: 8px;
+  }
+
+  .calendar-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .calendar-toolbar h2 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .calendar-month-controls {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
   }
 
   .calendar-day,
@@ -1452,6 +1601,21 @@ table .date {
   color: #062332;
   line-height: 1.45;
   white-space: pre-wrap;
+}
+
+.review-budget-download {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid #093349;
+  border-radius: 4px;
+  color: antiquewhite;
+  background: #093349;
+  cursor: pointer;
+}
+
+.review-budget-download:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 
 .review-fields .review-field-wide {
@@ -1761,11 +1925,28 @@ table .date {
   opacity: 0.55;
 }
 
+#meeting-application-status[hidden] {
+  display: none;
+}
+
+#meeting-application-status {
+  flex: 1 0 100%;
+  margin: 4px 12px;
+  text-align: center;
+  color: #062332;
+}
+
 #calendar-connection-status {
   flex: 1 0 100%;
   margin: 4px 12px;
   text-align: center;
   color: #062332;
+}
+
+#calendar-connection-status[data-state="error"],
+#meeting-application-status[data-state="error"] {
+  color: #8b2e23;
+  font-weight: 600;
 }
 
 .notify button:hover{

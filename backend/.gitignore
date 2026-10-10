@@ -1,3 +1,5 @@
 node_modules/
 .env
 npm-debug.log*
+amity_greens.sql
+amity_greens-2.sql

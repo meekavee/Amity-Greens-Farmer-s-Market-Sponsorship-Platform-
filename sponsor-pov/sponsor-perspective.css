@@ -124,6 +124,60 @@ body:not(#profile) {
   line-height: 1.45;
 }
 
+.notification-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.notification-item {
+  padding: 10px;
+  border: 1px solid #bf8d50;
+  border-radius: 6px;
+}
+
+.notification-item.is-unread {
+  background: #eec89470;
+}
+
+.notification-item > strong,
+.notification-item > time {
+  display: block;
+}
+
+.notification-item > p {
+  margin: 5px 0;
+}
+
+.notification-item > time {
+  font-size: 0.8rem;
+}
+
+.notification-mark-read {
+  margin-top: 7px;
+  color: #093349;
+  text-decoration: underline;
+}
+
+.notification-mark-read:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.notification-badge:not([hidden]) {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 16px;
+  padding: 1px 3px;
+  border-radius: 12px;
+  background: #bf8d50;
+  color: #093349;
+  font-size: 0.7rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
 .notif,
 .gear {
   position: relative;
@@ -786,7 +840,7 @@ footer br + br {
 
 #profile .avatar {
   width: 200px;
-  height: 800px;
+  height: 200px;
   border: 2px solid #093349;
   align-self: center;
   margin: 5px 0 30px 0;
@@ -910,6 +964,12 @@ footer br + br {
   margin-right: auto;
   margin-bottom: 25px; 
 
+}
+
+#avatar-status {
+  min-height: 1.2em;
+  margin: -16px 0 16px;
+  text-align: center;
 }
 
 #edit-profile input[type="file"] {
@@ -1060,4 +1120,82 @@ footer br + br {
   border: 1px solid #093349;
   background-color: #093349;
   color: #eec894;
+}
+
+.sponsor-schedule {
+  width: min(900px, calc(100% - 40px));
+  margin: 13vh auto 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sponsor-schedule h2,
+.sponsor-schedule h3,
+.sponsor-schedule p {
+  margin: 0;
+}
+
+.sponsor-schedule > label {
+  font-weight: 700;
+}
+
+.sponsor-schedule > select {
+  max-width: 480px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #093349;
+  border-radius: 5px;
+  background: #fff;
+  color: #093349;
+  font: inherit;
+}
+
+.sponsor-availability-list {
+  display: grid;
+  gap: 22px;
+}
+
+.sponsor-availability-day {
+  display: grid;
+  gap: 10px;
+}
+
+.sponsor-availability-day-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.sponsor-availability-slot {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #093349;
+  border-radius: 8px;
+  background: antiquewhite;
+}
+
+.sponsor-availability-slot time {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.sponsor-availability-slot button {
+  justify-self: start;
+  padding: 9px 14px;
+  border-radius: 5px;
+  background: #093349;
+  color: #eec894;
+}
+
+.sponsor-availability-slot button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (max-width: 600px) {
+  .sponsor-schedule {
+    margin-top: 12vh;
+  }
 }

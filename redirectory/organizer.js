@@ -1,8 +1,62 @@
 (() => {
   const api = window.amityGreensApi;
+  const isOrganizerPage = window.location.pathname.includes("/organizer-pov/");
 
-  if (api && window.location.pathname.includes("/organizer-pov/")) {
-    api.requireSession("../landing-page/landing-page.html", "organizer");
+  const organizerSessionReady = isOrganizerPage && api
+    ? api.requireSession("../landing-page/landing-page.html", "organizer")
+    : Promise.resolve(true);
+  let organizerProfileImageUrl = null;
+  const applyOrganizerProfileImage = (imageUrl) => {
+    if (!imageUrl) return;
+    if (organizerProfileImageUrl?.startsWith("blob:")) {
+      URL.revokeObjectURL(organizerProfileImageUrl);
+    }
+    organizerProfileImageUrl = imageUrl;
+    document.querySelectorAll(".drawer .avatar img").forEach((image) => {
+      image.src = imageUrl;
+    });
+    const preview = document.getElementById("organizer-profile-image");
+    if (preview) preview.src = imageUrl;
+  };
+
+  if (isOrganizerPage && api) {
+    organizerSessionReady.then(async (authorized) => {
+      if (!authorized) return;
+
+      const imageUrl = await api.getProfileImage();
+      applyOrganizerProfileImage(imageUrl);
+
+      const emailField = document.getElementById("organizer-profile-email");
+      if (emailField) {
+        const { user } = await api.request("/me");
+        emailField.textContent = user.email;
+      }
+    }).catch((error) => {
+      const status = document.getElementById("organizer-profile-status");
+      if (status) status.textContent = error.message;
+      else console.error("Could not load the organizer profile.", error);
+    });
+  }
+
+  const organizerProfileImageInput = document.getElementById("organizer-profile-image-input");
+  if (organizerProfileImageInput && api) {
+    organizerProfileImageInput.addEventListener("change", async () => {
+      const [file] = organizerProfileImageInput.files;
+      if (!file) return;
+
+      const status = document.getElementById("organizer-profile-status");
+      if (status) status.textContent = "Uploading image...";
+
+      try {
+        if (!await organizerSessionReady) return;
+        await api.uploadProfileImage(file);
+        applyOrganizerProfileImage(await api.getProfileImage());
+        if (status) status.textContent = "Organization logo uploaded.";
+        organizerProfileImageInput.value = "";
+      } catch (error) {
+        if (status) status.textContent = error.message;
+      }
+    });
   }
 
   const dashboardBudgetTotal = document.getElementById("overall-budget-total");
@@ -380,6 +434,10 @@
       return;
     }
 
+    if (redirectTarget.matches("#accept, #reject")) {
+      return;
+    }
+
     const destination = redirectTarget.dataset.redirect ||
       (redirectTarget.classList.contains("review") ? "Review-application.html" : "");
 
@@ -513,6 +571,7 @@
     const decisionPanel = document.querySelector(".decision");
     const acceptedState = document.getElementById("accepted-state");
     const rejectedState = document.getElementById("rejected-state");
+    const acceptedScheduleLink = document.getElementById("accepted-schedule-link");
     const formReportButton = document.querySelector('.review-export-actions button[title="Form Report"]');
     const exportFileButton = document.querySelector('.review-export-actions button[title="Export file"]');
     const clearReviewLoading = () => {
@@ -841,12 +900,41 @@
         setField("submitted", new Date(application.submitted_at).toLocaleDateString());
         setField("details", application.details);
         setField("budget", application.budget_reference);
+        if (application.has_budget_outline) {
+          const budgetField = reviewPanel.querySelector('[data-application-field="budget"]');
+          const downloadButton = document.createElement("button");
+          downloadButton.type = "button";
+          downloadButton.className = "review-budget-download";
+          downloadButton.textContent = "Download budget outline";
+          downloadButton.addEventListener("click", async () => {
+            downloadButton.disabled = true;
+            try {
+              const file = await api.download(`/applications/${encodeURIComponent(applicationId)}/budget-outline`);
+              const downloadUrl = URL.createObjectURL(file);
+              const link = document.createElement("a");
+              link.href = downloadUrl;
+              link.download = application.budget_reference || "budget-outline";
+              document.body.append(link);
+              link.click();
+              link.remove();
+              window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+            } catch (error) {
+              alert(error.message);
+            } finally {
+              downloadButton.disabled = false;
+            }
+          });
+          budgetField.append(document.createElement("br"), downloadButton);
+        }
         clearReviewLoading();
 
         if (application.status === "approved" || application.status === "rejected") {
           if (decisionPanel) decisionPanel.hidden = true;
           if (acceptedState) acceptedState.hidden = application.status !== "approved";
           if (rejectedState) rejectedState.hidden = application.status !== "rejected";
+          if (acceptedScheduleLink && application.status === "approved") {
+            acceptedScheduleLink.href = `schedule-availability.html?applicationId=${encodeURIComponent(application.id)}`;
+          }
         }
       }).catch((error) => {
         clearReviewLoading();
@@ -881,10 +969,28 @@
     const eventCancelButton = document.getElementById("calendar-event-cancel");
     const nextEventPanel = document.querySelector(".next-event");
     const upcomingMeetingPanel = document.querySelector(".upcoming-meeting");
+    const addMeetingButton = document.getElementById("calendar-add-meeting");
+    const meetingDialog = document.getElementById("calendar-meeting-dialog");
+    const meetingForm = document.getElementById("calendar-meeting-form");
+    const meetingApplicationInput = document.getElementById("calendar-meeting-application");
+    const meetingStartInput = document.getElementById("calendar-meeting-start");
+    const meetingEndInput = document.getElementById("calendar-meeting-end");
+    const meetingLocationInput = document.getElementById("calendar-meeting-location");
+    const meetingDescriptionInput = document.getElementById("calendar-meeting-description");
+    const meetingStatus = document.getElementById("calendar-meeting-status");
+    const meetingSponsorStatus = document.getElementById("calendar-meeting-sponsor-status");
+    const meetingTitle = document.getElementById("calendar-meeting-title");
+    const meetingCancelButton = document.getElementById("calendar-meeting-cancel");
     const allEvents = [];
+    const requestedApplicationId = new URLSearchParams(window.location.search).get("applicationId");
     let approvedSponsorNames = [];
+    let approvedSponsorApplications = [];
     let activeSponsorSuggestion = -1;
     let editingBudgetEventId = null;
+    let editingMeetingId = null;
+    let approvedApplicationsLoaded = false;
+    let calendarEventsLoaded = false;
+    let requestedMeetingOpened = false;
     const today = new Date();
     let displayedMonth = new Date(today.getFullYear(), today.getMonth(), 1);
     let selectedDateKey = toCalendarDateKey(today);
@@ -1010,6 +1116,68 @@
     const formatDateKey = (dateKey, options = { month: "short", day: "numeric" }) =>
       dateFromKey(dateKey).toLocaleDateString(undefined, options);
 
+    const toDateTimeLocalValue = (dateValue) => {
+      const date = new Date(dateValue);
+      if (Number.isNaN(date.getTime())) return "";
+      date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+      return date.toISOString().slice(0, 16);
+    };
+
+    const openMeetingDialog = (eventToEdit = null) => {
+      meetingForm.reset();
+      meetingStatus.textContent = approvedSponsorApplications.length || eventToEdit
+        ? ""
+        : "Approve a sponsorship application before scheduling a meeting.";
+      editingMeetingId = eventToEdit?.id || null;
+      meetingTitle.textContent = editingMeetingId ? "Reschedule sponsor meeting" : "Schedule sponsor meeting";
+      meetingForm.querySelector('button[type="submit"]').textContent = editingMeetingId
+        ? "Save changes"
+        : "Schedule meeting";
+      meetingApplicationInput.disabled = Boolean(editingMeetingId);
+
+      const todayAtNine = dateFromKey(selectedDateKey);
+      todayAtNine.setHours(9, 0, 0, 0);
+      const nextHour = new Date();
+      nextHour.setMinutes(0, 0, 0);
+      nextHour.setHours(nextHour.getHours() + 1);
+      const defaultStart = todayAtNine > nextHour ? todayAtNine : nextHour;
+      const defaultEnd = new Date(defaultStart.getTime() + 60 * 60 * 1000);
+      meetingStartInput.min = toDateTimeLocalValue(new Date());
+      meetingStartInput.value = toDateTimeLocalValue(eventToEdit?.starts_at || defaultStart);
+      meetingEndInput.value = toDateTimeLocalValue(eventToEdit?.ends_at || defaultEnd);
+
+      if (eventToEdit) {
+        meetingApplicationInput.value = String(eventToEdit.application_id);
+        meetingLocationInput.value = eventToEdit.location || "";
+        meetingDescriptionInput.value = eventToEdit.description || "";
+      }
+
+      meetingDialog.showModal();
+    };
+
+    const openRequestedMeeting = () => {
+      if (!requestedApplicationId || requestedMeetingOpened
+        || !approvedApplicationsLoaded || !calendarEventsLoaded) {
+        return;
+      }
+
+      const application = approvedSponsorApplications.find(
+        (item) => String(item.id) === requestedApplicationId
+      );
+      if (!application) {
+        meetingSponsorStatus.textContent = "This application is not approved, so it cannot be scheduled.";
+        requestedMeetingOpened = true;
+        return;
+      }
+
+      const existingMeeting = allEvents.find(
+        (event) => String(event.application_id) === requestedApplicationId
+      );
+      openMeetingDialog(existingMeeting || null);
+      meetingApplicationInput.value = requestedApplicationId;
+      requestedMeetingOpened = true;
+    };
+
     const getInclusiveEndDateKey = (event) => {
       const endDate = dateFromKey(getEventDateKey(event.ends_at));
       endDate.setDate(endDate.getDate() - 1);
@@ -1078,6 +1246,17 @@
         approvalButton.dataset.nextStatus = event.approval_status === "approved" ? "planned" : "approved";
         approvalButton.textContent = event.approval_status === "approved" ? "Revoke approval" : "Approve budget";
         item.append(approval, editButton, approvalButton);
+      }
+
+      if (!tooltip && event.application_id) {
+        const sponsor = document.createElement("span");
+        sponsor.textContent = `Approved sponsor: ${event.sponsor_company_name || event.summary}`;
+        const editButton = document.createElement("button");
+        editButton.type = "button";
+        editButton.dataset.calendarMeetingAction = "edit";
+        editButton.dataset.eventId = event.id;
+        editButton.textContent = "Edit meeting";
+        item.append(sponsor, editButton);
       }
 
       if (event.ends_at && !isAllDayEvent(event)) {
@@ -1238,11 +1417,23 @@
       renderUpcomingEvents();
       renderCalendar();
       renderSelectedDate();
+      calendarEventsLoaded = true;
+      openRequestedMeeting();
     };
 
     selectedEvents.addEventListener("click", async (clickEvent) => {
-      const button = clickEvent.target.closest("button[data-calendar-budget-action]");
+      const button = clickEvent.target.closest("button[data-calendar-meeting-action], button[data-calendar-budget-action]");
       if (!button) return;
+
+      if (button.dataset.calendarMeetingAction === "edit") {
+        const eventToEdit = allEvents.find((item) => String(item.id) === button.dataset.eventId);
+        if (!eventToEdit) {
+          meetingStatus.textContent = "Sponsor meeting not found.";
+          return;
+        }
+        openMeetingDialog(eventToEdit);
+        return;
+      }
 
       if (button.dataset.calendarBudgetAction === "edit") {
         const eventToEdit = allEvents.find((item) => String(item.id) === button.dataset.eventId);
@@ -1355,16 +1546,86 @@
           .map((application) => application.company_name || application.representative_name || application.sponsor_email)
           .filter((name) => typeof name === "string" && name.trim())
           .map((name) => name.trim()))];
+        approvedSponsorApplications = applications;
+        approvedApplicationsLoaded = true;
+        meetingApplicationInput.replaceChildren();
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "Choose an approved sponsor";
+        meetingApplicationInput.append(placeholder);
+        approvedSponsorApplications.forEach((application) => {
+          const option = document.createElement("option");
+          option.value = String(application.id);
+          option.textContent = `${application.company_name || application.representative_name || application.sponsor_email} — ${application.representative_name || application.sponsor_email}`;
+          meetingApplicationInput.append(option);
+        });
+        addMeetingButton.disabled = false;
+        meetingSponsorStatus.textContent = approvedSponsorApplications.length
+          ? ""
+          : "Approve a sponsorship application before scheduling a meeting.";
         approvedSponsorSuggestionsStatus.textContent = approvedSponsorNames.length
           ? ""
           : "No approved sponsors found.";
         if (document.activeElement === eventSummaryInput) renderSponsorSuggestions();
+        openRequestedMeeting();
       } catch (error) {
         approvedSponsorSuggestionsStatus.textContent = `Could not load approved sponsor suggestions: ${error.message}`;
+        meetingStatus.textContent = `Could not load approved sponsors: ${error.message}`;
+        meetingSponsorStatus.textContent = `Could not load approved sponsors: ${error.message}`;
+        addMeetingButton.disabled = true;
       }
     };
 
+    addMeetingButton.disabled = true;
     loadApprovedSponsorSuggestions();
+    addMeetingButton.addEventListener("click", () => openMeetingDialog());
+    meetingCancelButton.addEventListener("click", () => meetingDialog.close());
+    meetingForm.addEventListener("submit", async (submitEvent) => {
+      submitEvent.preventDefault();
+      meetingStatus.textContent = "";
+      const startDate = new Date(meetingStartInput.value);
+      const endDate = new Date(meetingEndInput.value);
+      if (!meetingApplicationInput.value) {
+        meetingStatus.textContent = "Choose an approved sponsor.";
+        meetingApplicationInput.focus();
+        return;
+      }
+      if (!Number.isFinite(startDate.getTime())
+        || !Number.isFinite(endDate.getTime())
+        || endDate <= startDate
+        || startDate <= new Date()) {
+        meetingStatus.textContent = "Choose a future start time and an end time after it.";
+        meetingStartInput.focus();
+        return;
+      }
+
+      const submitButton = meetingForm.querySelector('button[type="submit"]');
+      submitButton.disabled = true;
+      try {
+        const result = await api.request(editingMeetingId
+          ? `/calendar/meetings/${editingMeetingId}`
+          : "/calendar/meetings", {
+          method: editingMeetingId ? "PUT" : "POST",
+          body: JSON.stringify({
+            applicationId: meetingApplicationInput.value,
+            startsAt: startDate.toISOString(),
+            endsAt: endDate.toISOString(),
+            location: meetingLocationInput.value.trim(),
+            description: meetingDescriptionInput.value.trim()
+          })
+        });
+        meetingDialog.close();
+        await refreshCalendarEvents();
+        meetingSponsorStatus.textContent = result.calendarSyncWarning
+          ? result.calendarSyncWarning
+          : "Meeting schedule saved.";
+      } catch (error) {
+        meetingStatus.textContent = error.message;
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
     eventForm.addEventListener("submit", async (submitEvent) => {
       submitEvent.preventDefault();
       eventFormStatus.textContent = "";
@@ -1457,11 +1718,77 @@
   const saveAvailabilityButton = document.getElementById("save-availability");
   const calendarStatus = document.getElementById("calendar-connection-status");
   const availabilityDate = document.getElementById("availability-date");
+  const meetingApplicationStatus = document.getElementById("meeting-application-status");
+  const linkedApplicationId = new URLSearchParams(window.location.search).get("applicationId");
 
   if (connectCalendarButton && saveAvailabilityButton && calendarStatus && api?.getToken()) {
+    const meetingMode = Boolean(linkedApplicationId);
+    let linkedApplication = null;
+    let linkedMeeting = null;
+    let linkedApplicationReady = false;
     const today = new Date();
     today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
     availabilityDate.min = today.toISOString().slice(0, 10);
+    if (meetingMode) saveAvailabilityButton.disabled = true;
+
+    const setMeetingMode = () => {
+      if (!meetingMode) return;
+      document.getElementById("date-title").textContent = linkedMeeting ? "Reschedule Date" : "Meeting Date";
+      document.getElementById("time-title").textContent = linkedMeeting ? "Reschedule Time" : "Meeting Time";
+      saveAvailabilityButton.textContent = linkedMeeting ? "Update Meeting Schedule" : "Schedule Meeting";
+      meetingApplicationStatus.hidden = false;
+      meetingApplicationStatus.textContent = linkedApplication
+        ? `${linkedMeeting ? "Edit the meeting schedule for" : "Scheduling a meeting with"} ${linkedApplication.company_name || linkedApplication.representative_name || linkedApplication.sponsor_email}.`
+        : "Loading approved sponsor...";
+    };
+
+    const loadLinkedMeeting = async () => {
+      const { application } = await api.request(`/applications/${encodeURIComponent(linkedApplicationId)}`);
+      if (application.status !== "approved") {
+        throw new Error("Only approved sponsor applications can be scheduled.");
+      }
+      linkedApplication = application;
+
+      const { events } = await api.request("/calendar/events");
+      linkedMeeting = events.find((event) => String(event.application_id) === String(linkedApplicationId)) || null;
+      if (linkedMeeting) {
+        const meetingStart = new Date(linkedMeeting.starts_at);
+        const year = meetingStart.getFullYear();
+        const month = String(meetingStart.getMonth() + 1).padStart(2, "0");
+        const day = String(meetingStart.getDate()).padStart(2, "0");
+        availabilityDate.value = `${year}-${month}-${day}`;
+        document.querySelector(".location input").value = linkedMeeting.location || "";
+        const timeValue = `${String(meetingStart.getHours()).padStart(2, "0")}:${String(meetingStart.getMinutes()).padStart(2, "0")}`;
+        let timeCheckbox = document.querySelector(`.timeslot input[value="${timeValue}"]`);
+        if (!timeCheckbox) {
+          const label = document.createElement("label");
+          timeCheckbox = document.createElement("input");
+          timeCheckbox.type = "checkbox";
+          timeCheckbox.value = timeValue;
+          label.append(timeCheckbox, ` ${meetingStart.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`);
+          document.querySelector(".timeslot").append(label);
+        }
+        timeCheckbox.checked = true;
+      }
+      linkedApplicationReady = true;
+      saveAvailabilityButton.disabled = false;
+      setMeetingMode();
+    };
+
+    if (meetingMode) {
+      document.querySelector(".timeslot").addEventListener("change", (event) => {
+        const checkbox = event.target.closest("input[type='checkbox']");
+        if (!checkbox || !checkbox.checked) return;
+        document.querySelectorAll(".timeslot input").forEach((other) => {
+          if (other !== checkbox) other.checked = false;
+        });
+      });
+      loadLinkedMeeting().catch((error) => {
+        meetingApplicationStatus.hidden = false;
+        meetingApplicationStatus.textContent = error.message;
+        saveAvailabilityButton.disabled = true;
+      });
+    }
 
     const loadCalendarStatus = async () => {
       const { configured, connected } = await api.request("/calendar/status");
@@ -1469,16 +1796,20 @@
       if (!configured) {
         calendarStatus.textContent = "Google Calendar is not configured. Add the Google OAuth settings to backend/.env.";
         connectCalendarButton.disabled = true;
-        saveAvailabilityButton.disabled = true;
+        saveAvailabilityButton.disabled = meetingMode ? !linkedApplicationReady : false;
         return;
       }
 
       connectCalendarButton.disabled = false;
       connectCalendarButton.textContent = connected ? "Reconnect Google Calendar" : "Connect Google Calendar";
-      saveAvailabilityButton.disabled = !connected;
-      calendarStatus.textContent = connected
-        ? "Google Calendar is connected. Choose a date and time slots to publish availability."
-        : "Connect your organizer Google Calendar before saving availability.";
+      saveAvailabilityButton.disabled = meetingMode ? !linkedApplicationReady : false;
+      calendarStatus.textContent = meetingMode
+        ? (connected
+          ? "Google Calendar is connected. Schedule or update this sponsor meeting."
+          : "Connect Google Calendar to add this meeting to your calendar, or schedule it in the platform.")
+        : (connected
+          ? "Choose a location, date, and time slots to publish availability. Slots are saved in the platform."
+          : "Choose a location, date, and time slots to publish availability. Google Calendar connection is optional.");
     };
 
     connectCalendarButton.addEventListener("click", async () => {
@@ -1495,6 +1826,7 @@
     });
 
     saveAvailabilityButton.addEventListener("click", async () => {
+      calendarStatus.removeAttribute("data-state");
       const selectedDate = availabilityDate.value;
       const selectedTimes = [...document.querySelectorAll(".timeslot input:checked")];
 
@@ -1505,7 +1837,20 @@
       }
 
       if (selectedTimes.length === 0) {
-        calendarStatus.textContent = "Select at least one available time.";
+        calendarStatus.textContent = meetingMode
+          ? "Select one meeting time."
+          : "Select at least one available time.";
+        return;
+      }
+
+      if (!meetingMode && !document.querySelector(".location input")?.value.trim()) {
+        calendarStatus.textContent = "Enter or choose a location for the available meeting times.";
+        document.querySelector(".location input")?.focus();
+        return;
+      }
+
+      if (meetingMode && selectedTimes.length !== 1) {
+        calendarStatus.textContent = "Select exactly one meeting time.";
         return;
       }
 
@@ -1524,15 +1869,48 @@
       }
 
       saveAvailabilityButton.disabled = true;
+      if (meetingMode) {
+        try {
+          const slot = slots[0];
+          const result = await api.request(linkedMeeting
+            ? `/calendar/meetings/${linkedMeeting.id}`
+            : "/calendar/meetings", {
+            method: linkedMeeting ? "PUT" : "POST",
+            body: JSON.stringify({
+              applicationId: linkedApplicationId,
+              startsAt: slot.startsAt.toISOString(),
+              endsAt: slot.endsAt.toISOString(),
+              location,
+              description: linkedMeeting?.description || ""
+            })
+          });
+          linkedMeeting = { ...(linkedMeeting || {}), starts_at: slot.startsAt, ends_at: slot.endsAt, location };
+          saveAvailabilityButton.textContent = "Update Meeting Schedule";
+          const sponsorName = linkedApplication.company_name || linkedApplication.representative_name || linkedApplication.sponsor_email;
+          meetingApplicationStatus.textContent = result.calendarSyncWarning
+            ? `${result.calendarSyncWarning} The meeting is saved for ${sponsorName}.`
+            : `Meeting schedule saved for ${sponsorName}. You can change it here any time.`;
+          calendarStatus.textContent = result.calendarSyncWarning || "Meeting schedule saved.";
+          meetingApplicationStatus.removeAttribute("data-state");
+          return;
+        } catch (error) {
+          calendarStatus.textContent = error.message;
+          calendarStatus.dataset.state = "error";
+          meetingApplicationStatus.textContent = error.message;
+          meetingApplicationStatus.dataset.state = "error";
+          return;
+        } finally {
+          saveAvailabilityButton.disabled = false;
+        }
+      }
+
       let created = 0;
 
       for (const slot of slots) {
         try {
-          await api.request("/calendar/events", {
+          await api.request("/calendar/availability", {
             method: "POST",
             body: JSON.stringify({
-              summary: "Amity Greens Sponsor Meeting Availability",
-              description: "Available one-hour meeting slot for a sponsorship discussion.",
               location,
               startsAt: slot.startsAt.toISOString(),
               endsAt: slot.endsAt.toISOString()
@@ -1543,12 +1921,13 @@
           calendarStatus.textContent = created
             ? `${created} slot(s) were added; the next slot failed: ${error.message}`
             : error.message;
+          calendarStatus.dataset.state = "error";
           break;
         }
       }
 
       if (created === slots.length) {
-        calendarStatus.textContent = `${created} availability slot(s) added to Google Calendar.`;
+        calendarStatus.textContent = `${created} availability slot(s) published for sponsors.`;
         document.querySelectorAll(".timeslot input:checked").forEach((checkbox) => {
           checkbox.checked = false;
         });
@@ -1560,7 +1939,7 @@
     loadCalendarStatus().catch((error) => {
       calendarStatus.textContent = error.message;
       connectCalendarButton.disabled = true;
-      saveAvailabilityButton.disabled = true;
+      saveAvailabilityButton.disabled = meetingMode && !linkedApplicationReady;
     });
   }
 
@@ -1575,12 +1954,28 @@
     event.preventDefault();
     const status = decisionButton.id === "accept" ? "approved" : "rejected";
 
+    decisionButton.disabled = true;
     api.request(`/applications/${applicationId}/status`, {
       method: "PATCH",
       body: JSON.stringify({ status })
-    }).then(() => {
+    }).then(({ application }) => {
+      const decisionPanel = document.querySelector(".decision");
+      const acceptedState = document.getElementById("accepted-state");
+      const rejectedState = document.getElementById("rejected-state");
+      const statusField = document.querySelector('[data-application-field="status"]');
+      const acceptedScheduleLink = document.getElementById("accepted-schedule-link");
+
+      if (statusField) statusField.textContent = application.status;
+      if (decisionPanel) decisionPanel.hidden = true;
+      if (acceptedState) acceptedState.hidden = application.status !== "approved";
+      if (rejectedState) rejectedState.hidden = application.status !== "rejected";
+      if (acceptedScheduleLink && application.status === "approved") {
+        acceptedScheduleLink.href = `schedule-availability.html?applicationId=${encodeURIComponent(application.id)}`;
+      }
       sessionStorage.removeItem("amityGreensReviewApplicationId");
-      window.location.href = "Application.html";
-    }).catch((error) => alert(error.message));
+    }).catch((error) => {
+      alert(error.message);
+      decisionButton.disabled = false;
+    });
   });
 })();

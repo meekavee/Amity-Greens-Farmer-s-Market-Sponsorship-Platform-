@@ -6,12 +6,13 @@
     return;
   }
 
-  if (window.location.pathname.includes("/sponsor-pov/") && api) {
-    api.requireSession("../landing-page/landing-page.html", "sponsor");
-  }
+  const sessionReady = window.location.pathname.includes("/sponsor-pov/") && api
+    ? api.requireSession("../landing-page/landing-page.html", "sponsor")
+    : Promise.resolve(true);
 
   const avatarStorageKey = "amityGreensSponsorAvatar";
   const profileStorageKey = "amityGreensSponsorProfile";
+  let profileImageUrl = null;
 
   const getStoredProfile = () => {
     try {
@@ -112,7 +113,7 @@
   };
 
   const applyStoredAvatar = () => {
-    const savedAvatar = localStorage.getItem(avatarStorageKey);
+    const savedAvatar = profileImageUrl || localStorage.getItem(avatarStorageKey);
 
     document.querySelectorAll(".avatar").forEach((element) => {
       if (!savedAvatar) {
@@ -145,26 +146,148 @@
     });
   };
 
+  const loadProfileImage = async () => {
+    if (!api?.getToken() || !await sessionReady) return;
+    const previousImageUrl = profileImageUrl;
+    profileImageUrl = await api.getProfileImage();
+    if (previousImageUrl?.startsWith("blob:")) URL.revokeObjectURL(previousImageUrl);
+    applyStoredAvatar();
+  };
+
+  loadProfileImage().catch((error) => console.error("Could not load the profile image.", error));
+
   const avatarInput = document.getElementById("avatar");
 
   if (avatarInput) {
-    avatarInput.addEventListener("change", (event) => {
+    avatarInput.addEventListener("change", async (event) => {
       const [file] = event.target.files;
-
       if (!file) {
         return;
       }
 
-      const reader = new FileReader();
-
-      reader.onload = () => {
-        const dataUrl = reader.result;
-        localStorage.setItem(avatarStorageKey, dataUrl);
+      const previousImageUrl = profileImageUrl;
+      try {
+        if (!await sessionReady) return;
+        await api.uploadProfileImage(file);
+        profileImageUrl = await api.getProfileImage();
+        if (previousImageUrl?.startsWith("blob:")) URL.revokeObjectURL(previousImageUrl);
         applyStoredAvatar();
-      };
-
-      reader.readAsDataURL(file);
+        const status = document.getElementById("avatar-status");
+        if (status) status.textContent = "Company logo uploaded.";
+      } catch (error) {
+        const status = document.getElementById("avatar-status");
+        if (status) status.textContent = error.message;
+        avatarInput.value = "";
+      }
     });
+  }
+
+  const sponsorScheduleApplication = document.getElementById("sponsor-schedule-application");
+  const sponsorAvailabilityList = document.getElementById("sponsor-availability-list");
+  const sponsorScheduleStatus = document.getElementById("sponsor-schedule-status");
+  if (sponsorScheduleApplication && sponsorAvailabilityList && sponsorScheduleStatus) {
+    let availableSlots = [];
+    const renderSponsorAvailability = () => {
+      sponsorAvailabilityList.replaceChildren();
+      if (!availableSlots.length) {
+        sponsorScheduleStatus.textContent = "There are no open meeting times right now. Please check again later.";
+        return;
+      }
+      sponsorScheduleStatus.textContent = "Choose one of the open times below. The organizer set the location.";
+
+      const groups = new Map();
+      availableSlots.forEach((slot) => {
+        const start = new Date(slot.starts_at);
+        const dateKey = `${start.getFullYear()}-${start.getMonth()}-${start.getDate()}`;
+        if (!groups.has(dateKey)) {
+          const group = document.createElement("section");
+          group.className = "sponsor-availability-day";
+          const heading = document.createElement("h3");
+          heading.textContent = start.toLocaleDateString(undefined, {
+            weekday: "long",
+            month: "long",
+            day: "numeric",
+            year: "numeric"
+          });
+          const slots = document.createElement("div");
+          slots.className = "sponsor-availability-day-slots";
+          group.append(heading, slots);
+          groups.set(dateKey, slots);
+          sponsorAvailabilityList.append(group);
+        }
+
+        const card = document.createElement("article");
+        card.className = "sponsor-availability-slot";
+        const time = document.createElement("time");
+        time.dateTime = start.toISOString();
+        time.textContent = `${start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}–${new Date(slot.ends_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+        const location = document.createElement("p");
+        location.textContent = slot.location ? `Location: ${slot.location}` : "Location to be confirmed by the organizer.";
+        const bookButton = document.createElement("button");
+        bookButton.type = "button";
+        bookButton.dataset.availabilityId = slot.id;
+        bookButton.textContent = "Choose this time";
+        bookButton.disabled = !sponsorScheduleApplication.value;
+        card.append(time, location, bookButton);
+        groups.get(dateKey).append(card);
+      });
+    };
+
+    const loadSponsorAvailability = async () => {
+      sponsorScheduleStatus.textContent = "Loading approved applications and organizer availability...";
+      sponsorAvailabilityList.replaceChildren();
+      try {
+        if (!await sessionReady) return;
+        const { applications, availability } = await api.request("/calendar/availability");
+        sponsorScheduleApplication.replaceChildren();
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = applications.length
+          ? "Choose an approved application"
+          : "No approved application yet";
+        sponsorScheduleApplication.append(placeholder);
+        applications.forEach((application) => {
+          const option = document.createElement("option");
+          option.value = application.id;
+          option.textContent = `${application.company_name} — ${application.category}`;
+          sponsorScheduleApplication.append(option);
+        });
+        availableSlots = availability;
+        if (!applications.length) {
+          sponsorScheduleStatus.textContent = "Only approved applications can book a meeting. Your applications will appear here when approved.";
+          return;
+        }
+        renderSponsorAvailability();
+      } catch (error) {
+        sponsorScheduleStatus.textContent = `Could not load meeting availability: ${error.message}`;
+      }
+    };
+
+    sponsorScheduleApplication.addEventListener("change", renderSponsorAvailability);
+    sponsorAvailabilityList.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-availability-id]");
+      if (!button || !sponsorScheduleApplication.value) return;
+
+      button.disabled = true;
+      sponsorScheduleStatus.textContent = "Booking the selected meeting time...";
+      try {
+        const result = await api.request(`/calendar/availability/${encodeURIComponent(button.dataset.availabilityId)}/book`, {
+          method: "POST",
+          body: JSON.stringify({ applicationId: sponsorScheduleApplication.value })
+        });
+        const confirmation = `${result.message} ${new Date(result.event.startsAt).toLocaleString()}${result.event.location ? ` at ${result.event.location}` : ""}.${result.calendarSyncWarning ? ` ${result.calendarSyncWarning}` : ""}`;
+        await loadSponsorAvailability();
+        sponsorScheduleStatus.textContent = confirmation;
+      } catch (error) {
+        sponsorScheduleStatus.textContent = error.message;
+        button.disabled = false;
+        if (error.message.includes("no longer open") || error.message.includes("overlaps")) {
+          await loadSponsorAvailability();
+        }
+      }
+    });
+
+    loadSponsorAvailability();
   }
 
   if (document.getElementById("profile-account-name")) {
@@ -195,8 +318,13 @@
 
     const emptyState = document.createElement("p");
     emptyState.textContent = "You're all caught up. New notifications will appear here.";
+    const notificationStatus = document.createElement("p");
+    notificationStatus.className = "notification-status";
+    notificationStatus.setAttribute("role", "status");
+    const notificationList = document.createElement("div");
+    notificationList.className = "notification-list";
 
-    notificationPopup.append(notificationTitle, emptyState);
+    notificationPopup.append(notificationTitle, notificationStatus, emptyState, notificationList);
     const notificationAnchor = document.createElement("div");
     notificationAnchor.className = "notification-anchor";
     notificationBell.parentElement.insertBefore(notificationAnchor, notificationBell);
@@ -207,6 +335,75 @@
     notificationBell.setAttribute("aria-haspopup", "true");
     notificationBell.setAttribute("aria-expanded", "false");
     notificationBell.setAttribute("aria-controls", notificationPopup.id);
+    const unreadBadge = document.createElement("span");
+    unreadBadge.className = "notification-badge";
+    unreadBadge.hidden = true;
+    unreadBadge.setAttribute("aria-hidden", "true");
+    notificationAnchor.append(unreadBadge);
+
+    let sponsorNotifications = [];
+    const renderNotifications = () => {
+      notificationList.replaceChildren();
+      emptyState.hidden = sponsorNotifications.length > 0;
+      let unreadCount = 0;
+
+      sponsorNotifications.forEach((notification) => {
+        const item = document.createElement("article");
+        item.className = "notification-item";
+        if (!notification.read_at) {
+          item.classList.add("is-unread");
+          unreadCount += 1;
+        }
+
+        const title = document.createElement("strong");
+        title.textContent = notification.title;
+        const message = document.createElement("p");
+        message.textContent = notification.message;
+        const date = document.createElement("time");
+        date.dateTime = new Date(notification.created_at).toISOString();
+        date.textContent = new Date(notification.created_at).toLocaleString();
+        item.append(title, message, date);
+
+        if (!notification.read_at) {
+          const markRead = document.createElement("button");
+          markRead.type = "button";
+          markRead.className = "notification-mark-read";
+          markRead.textContent = "Mark as read";
+          markRead.addEventListener("click", async () => {
+            markRead.disabled = true;
+            try {
+              await api.request(`/notifications/${notification.id}/read`, { method: "PATCH" });
+              notification.read_at = new Date().toISOString();
+              renderNotifications();
+            } catch (error) {
+              notificationStatus.textContent = error.message;
+              markRead.disabled = false;
+            }
+          });
+          item.append(markRead);
+        }
+        notificationList.append(item);
+      });
+
+      unreadBadge.textContent = unreadCount > 9 ? "9+" : String(unreadCount);
+      unreadBadge.hidden = unreadCount === 0;
+      notificationBell.setAttribute("aria-label", unreadCount
+        ? `Notifications, ${unreadCount} unread`
+        : "Notifications");
+    };
+
+    const loadSponsorNotifications = async () => {
+      if (!api?.getToken()) return;
+      try {
+        if (!await sessionReady) return;
+        const { notifications } = await api.request("/notifications");
+        sponsorNotifications = notifications;
+        notificationStatus.textContent = "";
+        renderNotifications();
+      } catch (error) {
+        notificationStatus.textContent = `Could not load notifications: ${error.message}`;
+      }
+    };
 
     const setNotificationPopupOpen = (isOpen) => {
       notificationPopup.hidden = !isOpen;
@@ -218,6 +415,7 @@
     };
 
     notificationBell.addEventListener("click", toggleNotificationPopup);
+    notificationBell.addEventListener("click", loadSponsorNotifications);
     notificationBell.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -239,6 +437,9 @@
         notificationBell.focus();
       }
     });
+
+    loadSponsorNotifications();
+    window.setInterval(loadSponsorNotifications, 60000);
   }
 
   const detailsTextarea = document.getElementById("details");
@@ -313,6 +514,69 @@
   const cancelDelete = document.getElementById("cancel-delete");
   const confirmDelete = document.getElementById("confirm-delete");
 
+  const sponsorshipForm = document.getElementById("sponsorship-application-form");
+
+  if (sponsorshipForm && api) {
+    const submissionStatus = document.getElementById("sponsorship-form-status");
+    const submissionButton = sponsorshipForm.querySelector('button[type="submit"]');
+    sponsorshipForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      submissionButton.disabled = true;
+      submissionStatus.textContent = "Submitting your application...";
+      try {
+        const budgetFile = document.getElementById("budget").files[0];
+        if (budgetFile && budgetFile.size > 5 * 1024 * 1024) {
+          throw new Error("Budget documents must be no larger than 5 MB.");
+        }
+
+        let encodedBudgetFile = null;
+        if (budgetFile) {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.addEventListener("load", () => resolve(reader.result));
+            reader.addEventListener("error", () => reject(reader.error || new Error("Could not read the selected budget document.")));
+            reader.readAsDataURL(budgetFile);
+          });
+          encodedBudgetFile = String(dataUrl).split(",")[1];
+        }
+
+        const { googleFormSync } = await api.request("/applications", {
+          method: "POST",
+          body: JSON.stringify({
+            companyName: document.getElementById("sponsor-name")?.value.trim(),
+            representativeFirstName: document.getElementById("first-name")?.value.trim(),
+            representativeLastName: document.getElementById("last-name")?.value.trim(),
+            contactEmail: document.getElementById("email-address")?.value.trim(),
+            phone: document.getElementById("phone")?.value.trim() || null,
+            category: document.getElementById("category")?.value,
+            details: document.getElementById("details")?.value,
+            proposedAmount: document.getElementById("proposed-amount")?.value
+              ? Number(document.getElementById("proposed-amount").value)
+              : null,
+            budgetReference: budgetFile?.name || null,
+            budgetFile: budgetFile ? {
+              name: budgetFile.name,
+              mimeType: budgetFile.type,
+              data: encodedBudgetFile
+            } : null
+          })
+        });
+
+        if (googleFormSync?.status === "synced") {
+          alert("Sponsorship application submitted and synced to the Google Form.");
+        } else if (googleFormSync?.status === "failed") {
+          alert(`Application saved, but Google Form sync failed: ${googleFormSync.error}`);
+        } else {
+          alert("Sponsorship application submitted and saved. Google Form sync is not configured.");
+        }
+        window.location.href = "frontpage.html";
+      } catch (error) {
+        submissionStatus.textContent = error.message;
+        submissionButton.disabled = false;
+      }
+    });
+  }
+
   if (!deleteButton || !deleteModal) {
     return;
   }
@@ -343,29 +607,6 @@
       closeDeleteModal();
       alert("Account deleted.");
       window.location.href = "../Authentication/sign-in.html";
-    });
-  }
-
-  const sponsorshipForm = document.querySelector(".sponsor-form form");
-
-  if (sponsorshipForm && api) {
-    sponsorshipForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-
-      api.request("/applications", {
-        method: "POST",
-        body: JSON.stringify({
-          category: document.getElementById("category")?.value,
-          details: document.getElementById("details")?.value,
-          proposedAmount: document.getElementById("proposed-amount")?.value
-            ? Number(document.getElementById("proposed-amount").value)
-            : null,
-          budgetReference: document.getElementById("budget")?.files[0]?.name || null
-        })
-      }).then(() => {
-        alert("Sponsorship application submitted.");
-        window.location.href = "frontpage.html";
-      }).catch((error) => alert(error.message));
     });
   }
 

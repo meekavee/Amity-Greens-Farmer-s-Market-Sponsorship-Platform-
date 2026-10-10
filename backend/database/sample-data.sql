@@ -76,10 +76,13 @@ VALUES
   ('SAMPLE-020', 'demo.sponsor.10@example.invalid', 'Media', '[SAMPLE-020] Produces a short audio feature on seasonal growers.', 1500.00, 'approved');
 
 INSERT INTO sponsorship_applications
-  (sponsor_id, category, details, proposed_amount, status)
-SELECT u.id, fixture.category, fixture.details, fixture.proposed_amount, fixture.status
+  (sponsor_id, company_name, representative_name, contact_email, phone,
+   category, details, proposed_amount, status)
+SELECT u.id, profile.company_name, profile.representative_name, u.email, profile.phone,
+  fixture.category, fixture.details, fixture.proposed_amount, fixture.status
 FROM sample_application_fixtures fixture
 INNER JOIN users u ON u.email = fixture.sponsor_email
+INNER JOIN sponsor_profiles profile ON profile.user_id = u.id
 WHERE NOT EXISTS (
   SELECT 1
   FROM sponsorship_applications existing
@@ -117,6 +120,77 @@ WHERE fixture.status <> 'pending'
     WHERE history.application_id = application.id
       AND history.new_status = fixture.status
       AND history.remarks = CONCAT('Development sample review: ', fixture.sample_key)
+  );
+
+INSERT INTO calendar_events
+  (created_by_user_id, summary, description, location, application_id, starts_at, ends_at)
+SELECT
+  organizer.id,
+  CONCAT('Amity Greens Sponsor Meeting - ', application.company_name),
+  'Development sample meeting for an approved sponsor.',
+  CASE MOD(CRC32(application.details), 5)
+    WHEN 0 THEN 'Amity Greens Market Hall'
+    WHEN 1 THEN 'Community Garden Pavilion'
+    WHEN 2 THEN 'North Market Meeting Room'
+    WHEN 3 THEN 'Online video call'
+    ELSE 'Vendor Services Office'
+  END,
+  application.id,
+  TIMESTAMP(
+    DATE_ADD(CURRENT_DATE, INTERVAL (MOD(CRC32(CONCAT(application.details, ':day')), 30) + 1) DAY),
+    MAKETIME(
+      9 + MOD(CRC32(CONCAT(application.details, ':hour')), 8),
+      IF(MOD(CRC32(CONCAT(application.details, ':minute')), 2) = 0, 0, 30),
+      0
+    )
+  ),
+  DATE_ADD(
+    TIMESTAMP(
+      DATE_ADD(CURRENT_DATE, INTERVAL (MOD(CRC32(CONCAT(application.details, ':day')), 30) + 1) DAY),
+      MAKETIME(
+        9 + MOD(CRC32(CONCAT(application.details, ':hour')), 8),
+        IF(MOD(CRC32(CONCAT(application.details, ':minute')), 2) = 0, 0, 30),
+        0
+      )
+    ),
+    INTERVAL 1 HOUR
+  )
+FROM sponsorship_applications AS application
+INNER JOIN users AS sponsor ON sponsor.id = application.sponsor_id
+INNER JOIN users AS organizer ON organizer.email = 'demo.organizer@example.invalid'
+WHERE sponsor.email LIKE 'demo.sponsor.%@example.invalid'
+  AND application.details LIKE '[SAMPLE-%'
+  AND application.status = 'approved'
+  AND NOT EXISTS (
+    SELECT 1
+    FROM calendar_events AS existing
+    WHERE existing.application_id = application.id
+  );
+
+INSERT INTO notifications
+  (user_id, notification_type, title, message, related_application_id, related_calendar_event_id)
+SELECT sponsor.id,
+  'meeting_scheduled',
+  'Sponsor meeting scheduled',
+  CONCAT(
+    'Your sponsorship meeting is scheduled for ',
+    DATE_FORMAT(events.starts_at, '%W, %M %e, %Y at %l:%i %p'),
+    IF(events.location IS NULL OR events.location = '', '', CONCAT(' at ', events.location)),
+    '.'
+  ),
+  application.id,
+  events.id
+FROM sponsorship_applications AS application
+INNER JOIN users AS sponsor ON sponsor.id = application.sponsor_id
+INNER JOIN calendar_events AS events ON events.application_id = application.id
+WHERE sponsor.email LIKE 'demo.sponsor.%@example.invalid'
+  AND application.details LIKE '[SAMPLE-%'
+  AND application.status = 'approved'
+  AND NOT EXISTS (
+    SELECT 1
+    FROM notifications AS existing
+    WHERE existing.related_calendar_event_id = events.id
+      AND existing.notification_type = 'meeting_scheduled'
   );
 
 DROP TEMPORARY TABLE sample_application_fixtures;
