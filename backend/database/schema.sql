@@ -48,10 +48,13 @@ CREATE TABLE IF NOT EXISTS sponsor_profiles (
 CREATE TABLE IF NOT EXISTS sponsorship_applications (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   sponsor_id BIGINT UNSIGNED NOT NULL,
+  representative_name VARCHAR(255) NULL,
   category VARCHAR(100) NOT NULL,
   details TEXT NOT NULL,
   proposed_amount DECIMAL(12, 2) NULL,
   budget_reference VARCHAR(500) NULL,
+  budget_file LONGBLOB NULL,
+  budget_content_type VARCHAR(127) NULL,
   status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
   submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

@@ -91,6 +91,30 @@ body{
   transition: transform 0.80s ease;
 }
 
+.drawer-select h3[data-unreviewed]::after,
+.pending-dashboard[data-unreviewed]::after {
+  content: "";
+  display: inline-block;
+  margin-left: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #e53935;
+  vertical-align: super;
+}
+
+.pending-dashboard[data-unreviewed] {
+  position: relative;
+}
+
+.pending-dashboard[data-unreviewed]::after {
+  position: absolute;
+  top: -2px;
+  right: 1px;
+  margin-left: 0;
+  vertical-align: initial;
+}
+
 .drawer-select h3:hover{
   background-color: #062332;
   box-shadow: 2px 2px 2px 4px #062332;
@@ -98,7 +122,8 @@ body{
   
 }
 
-.log-out{
+.drawer-select h3[data-logout],
+.drawer-select h3[data-logout]:hover{
   color: rgb(154, 26, 26);
 }
 .search input{  top: 20%;
@@ -160,6 +185,11 @@ body{
 .pending-dashboard {
   background-color: #bfd8e8;
   color: white;
+}
+
+.pending-dashboard h2 {
+  margin: 0.83em 0 10px;
+  line-height: 0.35;
 }
 
 .budget-dashboard {
@@ -574,6 +604,16 @@ body{
   padding: 8px;
   border-bottom: 1px solid #bf8d50;
   text-align: left;
+}
+
+[aria-labelledby="upcoming-budgets-heading"] .budget-history-table th,
+[aria-labelledby="upcoming-budgets-heading"] .budget-history-table td {
+  text-align: center;
+}
+
+[aria-labelledby="budget-history-heading"] .budget-history-table th,
+[aria-labelledby="budget-history-heading"] .budget-history-table td {
+  text-align: center;
 }
 
 .budget-history-table th {

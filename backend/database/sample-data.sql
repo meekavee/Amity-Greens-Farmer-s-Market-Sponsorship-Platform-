@@ -2,10 +2,17 @@ USE amity_greens;
 
 -- Development fixtures only. Do not run this seed in a production database.
 SET @sample_password_hash = '$2a$12$FQv9vJZPQpWDrKbGN6/Zo.CNABIynRxVvfmhGycSDAfOk.Tj6GGDq';
+SET @organizer_password_hash = '$2a$12$nuR36GgCX51ICOI7BXjdO.3izx40wCef3ng0qwi7Jz31pqorqKVPG';
+
+INSERT INTO users (email, password_hash, role, email_verified)
+VALUES ('amitygreens.org@gmail.com', @organizer_password_hash, 'organizer', TRUE)
+ON DUPLICATE KEY UPDATE
+  password_hash = VALUES(password_hash),
+  role = VALUES(role),
+  email_verified = VALUES(email_verified);
 
 INSERT INTO users (email, password_hash, role, email_verified)
 VALUES
-  ('demo.organizer@example.invalid', @sample_password_hash, 'organizer', TRUE),
   ('demo.sponsor.01@example.invalid', @sample_password_hash, 'sponsor', TRUE),
   ('demo.sponsor.02@example.invalid', @sample_password_hash, 'sponsor', TRUE),
   ('demo.sponsor.03@example.invalid', @sample_password_hash, 'sponsor', TRUE),
@@ -107,7 +114,7 @@ SELECT application.id, organizer.id, 'pending', fixture.status,
   CONCAT('Development sample review: ', fixture.sample_key)
 FROM sample_application_fixtures fixture
 INNER JOIN users sponsor ON sponsor.email = fixture.sponsor_email
-INNER JOIN users organizer ON organizer.email = 'demo.organizer@example.invalid'
+INNER JOIN users organizer ON organizer.email = 'amitygreens.org@gmail.com'
 INNER JOIN sponsorship_applications application
   ON application.sponsor_id = sponsor.id AND application.details = fixture.details
 WHERE fixture.status <> 'pending'

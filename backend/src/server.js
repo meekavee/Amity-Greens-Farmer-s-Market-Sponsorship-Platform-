@@ -83,7 +83,7 @@ app.use(cors({
     return callback(new Error("Origin is not allowed by CORS."));
   }
 }));
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "14mb" }));
 
 const sendError = (response, status, message) => {
   response.status(status).json({ error: message });
@@ -120,6 +120,21 @@ const requireRole = (...roles) => (request, response, next) => {
 };
 
 const isNonEmptyString = (value) => typeof value === "string" && value.trim().length > 0;
+const budgetFileTypes = {
+  ".pdf": { contentType: "application/pdf", inline: true },
+  ".doc": { contentType: "application/msword", inline: false },
+  ".docx": { contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", inline: false },
+  ".xls": { contentType: "application/vnd.ms-excel", inline: false },
+  ".xlsx": { contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", inline: false },
+  ".png": { contentType: "image/png", inline: true },
+  ".jpg": { contentType: "image/jpeg", inline: true },
+  ".jpeg": { contentType: "image/jpeg", inline: true },
+  ".webp": { contentType: "image/webp", inline: true }
+};
+// Budget files are sent as base64 in JSON, so keep the actual attachment size well below the
+// database packet limit to avoid MySQL "max_allowed_packet" failures while still supporting
+// standard sponsor document uploads.
+const maxBudgetFileSize = 2 * 1024 * 1024;
 const getUserRole = (email, role) => normalizeEmail(email) === organizerEmail ? "organizer" : role;
 const isValidDateOnly = (value) => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -189,16 +204,17 @@ const getApplication = async (applicationId) => {
     `SELECT
       a.id,
       a.sponsor_id,
+      COALESCE(a.representative_name, p.representative_name) AS representative_name,
       a.category,
       a.details,
       a.proposed_amount,
       a.budget_reference,
+      (a.budget_file IS NOT NULL) AS budget_file_available,
       a.status,
       a.submitted_at,
       a.updated_at,
       u.email AS sponsor_email,
       p.company_name,
-      p.representative_name,
       p.phone AS sponsor_phone
     FROM sponsorship_applications a
     INNER JOIN users u ON u.id = a.sponsor_id
@@ -441,12 +457,21 @@ app.post("/api/applications", requireAuth, requireRole("sponsor"), async (reques
     const {
       category,
       details,
+      representativeName = null,
       proposedAmount = null,
-      budgetReference = null
+      budgetReference = null,
+      budgetFile = null
     } = request.body;
 
     if (!isNonEmptyString(category) || !isNonEmptyString(details)) {
       return sendError(response, 400, "Category and details are required.");
+    }
+
+    if (representativeName !== null && (
+      !isNonEmptyString(representativeName)
+      || representativeName.trim().length > 255
+    )) {
+      return sendError(response, 400, "Representative name must be 255 characters or fewer.");
     }
 
     if (proposedAmount !== null && (
@@ -458,18 +483,64 @@ app.post("/api/applications", requireAuth, requireRole("sponsor"), async (reques
       return sendError(response, 400, "Proposed amount must be a non-negative amount with at most 10 integer digits.");
     }
 
-    if (budgetReference !== null && (
-      typeof budgetReference !== "string"
-      || budgetReference.length > 500
+    if (budgetFile !== null && (
+      typeof budgetFile !== "object"
+      || typeof budgetFile.name !== "string"
+      || typeof budgetFile.data !== "string"
+    )) {
+      return sendError(response, 400, "Budget outline file is invalid.");
+    }
+
+    let budgetFilename = budgetReference;
+    let budgetFileBuffer = null;
+    let budgetContentType = null;
+
+    if (budgetFile) {
+      const filename = budgetFile.name.split(/[\\/]/).pop().trim();
+      const extension = filename.match(/\.[^.]+$/)?.[0].toLowerCase();
+      const fileType = budgetFileTypes[extension];
+      const base64Data = budgetFile.data;
+      const isBase64 = /^[A-Za-z0-9+/]*={0,2}$/.test(base64Data)
+        && base64Data.length > 0
+        && base64Data.length % 4 === 0;
+      const decodedFile = isBase64 ? Buffer.from(base64Data, "base64") : null;
+
+      if (!filename || filename.length > 500 || /[\r\n\0]/.test(filename) || !fileType) {
+        return sendError(response, 400, "Use a PDF, Word document, spreadsheet, or image for the budget outline.");
+      }
+
+      if (!decodedFile || decodedFile.length === 0 || decodedFile.length > maxBudgetFileSize
+        || decodedFile.toString("base64") !== base64Data) {
+        return sendError(response, 400, "Budget outline files must be 2 MB or smaller and contain valid file data.");
+      }
+
+      budgetFilename = filename;
+      budgetFileBuffer = decodedFile;
+      budgetContentType = fileType.contentType;
+    }
+
+    if (budgetFilename !== null && (
+      typeof budgetFilename !== "string"
+      || budgetFilename.length > 500
     )) {
       return sendError(response, 400, "Budget plan filename must be 500 characters or fewer.");
     }
 
     const [result] = await pool.execute(
       `INSERT INTO sponsorship_applications
-        (sponsor_id, category, details, proposed_amount, budget_reference)
-       VALUES (?, ?, ?, ?, ?)`,
-      [request.user.sub, category.trim(), details.trim(), proposedAmount, budgetReference]
+        (sponsor_id, representative_name, category, details, proposed_amount, budget_reference,
+         budget_file, budget_content_type)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        request.user.sub,
+        representativeName?.trim() || null,
+        category.trim(),
+        details.trim(),
+        proposedAmount,
+        budgetFilename,
+        budgetFileBuffer,
+        budgetContentType
+      ]
     );
 
     await pool.execute(
@@ -522,7 +593,8 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
       LEFT JOIN sponsor_profiles p ON p.user_id = a.sponsor_id`;
     const selectClause = `SELECT a.id, a.sponsor_id, a.category, a.details, a.proposed_amount,
       a.budget_reference, a.status, a.submitted_at, a.updated_at,
-      u.email AS sponsor_email, p.company_name, p.representative_name
+      u.email AS sponsor_email, p.company_name,
+      COALESCE(a.representative_name, p.representative_name) AS representative_name
       ${fromClause}`;
 
     if (request.user.role === "sponsor") {
@@ -541,7 +613,7 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     }
 
     if (search) {
-      conditions.push("(p.company_name LIKE ? OR p.representative_name LIKE ? OR u.email LIKE ?)");
+      conditions.push("(p.company_name LIKE ? OR COALESCE(a.representative_name, p.representative_name) LIKE ? OR u.email LIKE ?)");
       values.push(`%${search}%`, `%${search}%`, `%${search}%`);
     }
 
@@ -577,7 +649,10 @@ app.get("/api/applications/:id", requireAuth, async (request, response, next) =>
   try {
     const application = await getApplication(request.params.id);
 
-    if (!application || (request.user.role === "sponsor" && application.sponsor_id !== request.user.sub)) {
+    if (!application || (
+      request.user.role === "sponsor"
+      && String(application.sponsor_id) !== String(request.user.sub)
+    )) {
       return sendError(response, 404, "Application not found.");
     }
 
@@ -587,11 +662,58 @@ app.get("/api/applications/:id", requireAuth, async (request, response, next) =>
   }
 });
 
+app.get("/api/applications/:id/budget-outline", requireAuth, async (request, response, next) => {
+  try {
+    const application = await getApplication(request.params.id);
+
+    if (!application || (
+      request.user.role === "sponsor"
+      && String(application.sponsor_id) !== String(request.user.sub)
+    )) {
+      return sendError(response, 404, "Application not found.");
+    }
+
+    const [files] = await pool.execute(
+      `SELECT budget_reference, budget_file, budget_content_type
+       FROM sponsorship_applications
+       WHERE id = ?`,
+      [request.params.id]
+    );
+    const budgetOutline = files[0];
+
+    if (!budgetOutline?.budget_file) {
+      return sendError(response, 404, "This application does not have a viewable budget outline file.");
+    }
+
+    const extension = budgetOutline.budget_reference.match(/\.[^.]+$/)?.[0].toLowerCase();
+    const fileType = budgetFileTypes[extension];
+
+    if (!fileType || fileType.contentType !== budgetOutline.budget_content_type) {
+      throw new Error("The stored budget outline has an unsupported file type.");
+    }
+
+    const safeFilename = budgetOutline.budget_reference.replace(/["\\\r\n]/g, "_");
+    response.set({
+      "Content-Type": fileType.contentType,
+      "Content-Disposition": `${fileType.inline ? "inline" : "attachment"}; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(budgetOutline.budget_reference)}`,
+      "Content-Length": budgetOutline.budget_file.length,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff"
+    });
+    return response.send(budgetOutline.budget_file);
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.get("/api/applications/:id/history", requireAuth, async (request, response, next) => {
   try {
     const application = await getApplication(request.params.id);
 
-    if (!application || (request.user.role === "sponsor" && application.sponsor_id !== request.user.sub)) {
+    if (!application || (
+      request.user.role === "sponsor"
+      && String(application.sponsor_id) !== String(request.user.sub)
+    )) {
       return sendError(response, 404, "Application not found.");
     }
 
@@ -1198,6 +1320,15 @@ app.use((error, request, response, next) => {
   console.error(error);
   if (response.headersSent) {
     return next(error);
+  }
+
+  const packetTooLarge = error && (
+    error.code === "ER_NET_PACKET_TOO_LARGE"
+    || /max_allowed_packet/i.test(String(error.message || ""))
+  );
+
+  if (packetTooLarge) {
+    return sendError(response, 413, "The budget outline file is too large for the current database limits. Reduce it to 2 MB or less and try again.");
   }
 
   return sendError(response, 500, "An unexpected server error occurred.");

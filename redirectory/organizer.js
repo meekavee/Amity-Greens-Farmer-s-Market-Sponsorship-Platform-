@@ -5,6 +5,19 @@
     api.requireSession("../landing-page/landing-page.html", "organizer");
   }
 
+  const applicationIndicators = [...document.querySelectorAll(".drawer-select h3, .pending-dashboard")]
+    .filter((item) => ["Applications", "Pending Applications"].includes(item.textContent.trim()));
+
+  if (applicationIndicators.length > 0 && api?.getToken()) {
+    api.request("/applications?status=pending&page=1&pageSize=1")
+      .then(({ pagination }) => {
+        applicationIndicators.forEach((item) => {
+          item.toggleAttribute("data-unreviewed", pagination.totalItems > 0);
+        });
+      })
+      .catch((error) => alert(error.message));
+  }
+
   const dashboardBudgetTotal = document.getElementById("overall-budget-total");
   const sponsorBudgetList = document.getElementById("sponsor-budget-list");
 
@@ -510,6 +523,56 @@
       const element = reviewPanel.querySelector(`[data-application-field="${field}"]`);
       if (element) element.textContent = value || "Not provided";
     };
+    const setBudgetOutlineField = (application) => {
+      const field = reviewPanel.querySelector('[data-application-field="budget"]');
+      if (!field) return;
+
+      field.replaceChildren();
+      if (!application.budget_file_available) {
+        field.textContent = application.budget_reference
+          ? `${application.budget_reference} (file unavailable for older application)`
+          : "Not provided";
+        return;
+      }
+
+      const viewButton = document.createElement("button");
+      viewButton.type = "button";
+      viewButton.textContent = "View Budget Outline";
+      viewButton.addEventListener("click", async () => {
+        const previewWindow = window.open("", "_blank");
+        if (previewWindow) {
+          previewWindow.opener = null;
+          previewWindow.document.title = "Budget Outline";
+          previewWindow.document.body.textContent = "Loading budget outline...";
+        }
+
+        try {
+          const response = await fetch(
+            `http://localhost:3000/api/applications/${encodeURIComponent(application.id)}/budget-outline`,
+            { headers: { Authorization: `Bearer ${api.getToken()}` } }
+          );
+          if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.error || "The budget outline could not be opened.");
+          }
+
+          const fileUrl = URL.createObjectURL(await response.blob());
+          if (previewWindow) {
+            previewWindow.location.href = fileUrl;
+            previewWindow.addEventListener("pagehide", () => URL.revokeObjectURL(fileUrl), { once: true });
+          } else {
+            URL.revokeObjectURL(fileUrl);
+            throw new Error("Allow pop-ups to view the budget outline.");
+          }
+        } catch (error) {
+          if (previewWindow && !previewWindow.closed) {
+            previewWindow.close();
+          }
+          alert(error.message);
+        }
+      });
+      field.append(viewButton);
+    };
     const decisionPanel = document.querySelector(".decision");
     const acceptedState = document.getElementById("accepted-state");
     const rejectedState = document.getElementById("rejected-state");
@@ -840,7 +903,7 @@
           : "pending");
         setField("submitted", new Date(application.submitted_at).toLocaleDateString());
         setField("details", application.details);
-        setField("budget", application.budget_reference);
+        setBudgetOutlineField(application);
         clearReviewLoading();
 
         if (application.status === "approved" || application.status === "rejected") {
