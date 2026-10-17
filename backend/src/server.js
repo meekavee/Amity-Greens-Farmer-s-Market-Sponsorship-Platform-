@@ -4,9 +4,11 @@ const bcrypt = require("bcryptjs");
 const cors = require("cors");
 const crypto = require("crypto");
 const express = require("express");
+const fs = require("fs/promises");
 const jwt = require("jsonwebtoken");
 const mysql = require("mysql2/promise");
 const nodemailer = require("nodemailer");
+const path = require("path");
 const { google } = require("googleapis");
 
 const app = express();
@@ -733,15 +735,285 @@ app.get("/api/applications/:id/history", requireAuth, async (request, response, 
   }
 });
 
+app.post("/api/applications/:id/schedule", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  if (!mailer) {
+    return sendError(response, 503, "Email is not configured. Configure Gmail before sending schedule options.");
+  }
+
+  const { slots } = request.body;
+  if (!Array.isArray(slots) || slots.length === 0 || slots.length > 50) {
+    return sendError(response, 400, "Provide between 1 and 50 schedule slots.");
+  }
+
+  const normalizedSlots = slots.map((slot) => {
+    if (typeof slot?.startsAt !== "string" || typeof slot?.endsAt !== "string") {
+      return null;
+    }
+
+    const startsAt = new Date(slot.startsAt);
+    const endsAt = new Date(slot.endsAt);
+    if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime())
+      || startsAt <= new Date() || endsAt <= startsAt) {
+      return null;
+    }
+
+    return { startsAt, endsAt };
+  });
+
+  if (normalizedSlots.some((slot) => !slot)) {
+    return sendError(response, 400, "Each schedule slot must have valid future start and end times.");
+  }
+
+  let connection;
+  let transactionStarted = false;
+  try {
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [applications] = await connection.execute(
+      `SELECT a.status, u.email AS sponsor_email, p.company_name
+       FROM sponsorship_applications a
+       INNER JOIN users u ON u.id = a.sponsor_id
+       LEFT JOIN sponsor_profiles p ON p.user_id = a.sponsor_id
+       WHERE a.id = ?
+       FOR UPDATE`,
+      [request.params.id]
+    );
+
+    if (!applications[0]) {
+      await connection.rollback();
+      return sendError(response, 404, "Application not found.");
+    }
+    if (applications[0].status !== "pending") {
+      await connection.rollback();
+      return sendError(response, 409, "Only pending applications can be accepted with a schedule.");
+    }
+
+    const scheduleText = normalizedSlots.map(({ startsAt, endsAt }, index) => {
+      const startLabel = startsAt.toLocaleString("en-PH", {
+        dateStyle: "full",
+        timeStyle: "short",
+        timeZone: "Asia/Manila"
+      });
+      const endLabel = endsAt.toLocaleTimeString("en-PH", {
+        hour: "numeric",
+        minute: "2-digit",
+        timeZone: "Asia/Manila"
+      });
+      return `${index + 1}. ${startLabel}–${endLabel} (Philippine time)`;
+    }).join("\n");
+
+    await connection.execute(
+      "DELETE FROM application_schedule_options WHERE application_id = ? AND selected_at IS NULL",
+      [request.params.id]
+    );
+    for (const { startsAt, endsAt } of normalizedSlots) {
+      await connection.execute(
+        `INSERT INTO application_schedule_options (application_id, organizer_id, starts_at, ends_at)
+         VALUES (?, ?, ?, ?)`,
+        [request.params.id, request.user.sub, startsAt, endsAt]
+      );
+    }
+
+    const clientOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5500";
+    const selectionUrl = new URL(
+      `/sponsor-pov/scheduling-meeting.html?applicationId=${encodeURIComponent(request.params.id)}`,
+      clientOrigin
+    ).href;
+    await mailer.sendMail({
+      from: `Amity Greens <${process.env.GMAIL_USER}>`,
+      to: applications[0].sponsor_email,
+      subject: "Choose a meeting time for your Amity Greens sponsorship application",
+      text: `Your sponsorship application has been accepted. The organizer has proposed these meeting times:\n\n${scheduleText}\n\nSign in to choose a time and location: ${selectionUrl}`
+    });
+
+    await connection.execute(
+      "UPDATE sponsorship_applications SET status = 'approved' WHERE id = ?",
+      [request.params.id]
+    );
+    await connection.execute(
+      `INSERT INTO application_status_history
+        (application_id, changed_by_user_id, previous_status, new_status, remarks)
+       VALUES (?, ?, 'pending', 'approved', ?)`,
+      [request.params.id, request.user.sub, "Meeting time options sent to applicant; awaiting selection"]
+    );
+    await connection.commit();
+    transactionStarted = false;
+
+    return response.json({ application: await getApplication(request.params.id) });
+  } catch (error) {
+    if (transactionStarted) {
+      await connection.rollback();
+    }
+    return next(error);
+  } finally {
+    connection?.release();
+  }
+});
+
+app.get("/api/applications/:id/schedule-options", requireAuth, requireRole("sponsor"), async (request, response, next) => {
+  try {
+    const [applications] = await pool.execute(
+      "SELECT id, status FROM sponsorship_applications WHERE id = ? AND sponsor_id = ?",
+      [request.params.id, request.user.sub]
+    );
+    if (!applications[0]) {
+      return sendError(response, 404, "Application not found.");
+    }
+
+    const [options] = await pool.execute(
+      `SELECT id, starts_at, ends_at, selected_at
+       FROM application_schedule_options
+       WHERE application_id = ?
+       ORDER BY starts_at ASC`,
+      [request.params.id]
+    );
+    return response.json({ application: applications[0], options });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/applications/:id/schedule-selection", requireAuth, requireRole("sponsor"), async (request, response, next) => {
+  const { optionId, location } = request.body;
+  if (!/^\d+$/.test(String(optionId)) || !["Black Scoop Cafe", "Raan•Day•Vu", "IZAKAI", "De Siete"].includes(location)) {
+    return sendError(response, 400, "Choose an available meeting time and a valid meeting location.");
+  }
+
+  let connection;
+  let transactionStarted = false;
+  let calendar;
+  let googleEventId;
+  try {
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [applications] = await connection.execute(
+      `SELECT a.status, u.email AS sponsor_email,
+              COALESCE(a.representative_name, p.representative_name, p.company_name, u.email) AS sponsor_name
+       FROM sponsorship_applications a
+       INNER JOIN users u ON u.id = a.sponsor_id
+       LEFT JOIN sponsor_profiles p ON p.user_id = a.sponsor_id
+       WHERE a.id = ? AND a.sponsor_id = ?
+       FOR UPDATE`,
+      [request.params.id, request.user.sub]
+    );
+    if (!applications[0]) {
+      await connection.rollback();
+      transactionStarted = false;
+      return sendError(response, 404, "Application not found.");
+    }
+    if (applications[0].status !== "approved") {
+      await connection.rollback();
+      transactionStarted = false;
+      return sendError(response, 409, "This application does not have an active meeting schedule.");
+    }
+
+    const [selectedOptions] = await connection.execute(
+      `SELECT id, organizer_id, starts_at, ends_at, selected_at
+       FROM application_schedule_options
+       WHERE id = ? AND application_id = ?
+       FOR UPDATE`,
+      [optionId, request.params.id]
+    );
+    if (!selectedOptions[0]) {
+      await connection.rollback();
+      transactionStarted = false;
+      return sendError(response, 404, "That meeting option is not available.");
+    }
+    if (selectedOptions[0].selected_at) {
+      await connection.rollback();
+      transactionStarted = false;
+      return sendError(response, 409, "That meeting time has already been selected.");
+    }
+    const [existingSelections] = await connection.execute(
+      "SELECT id FROM application_schedule_options WHERE application_id = ? AND selected_at IS NOT NULL",
+      [request.params.id]
+    );
+    if (existingSelections.length) {
+      await connection.rollback();
+      transactionStarted = false;
+      return sendError(response, 409, "A meeting time has already been selected for this application.");
+    }
+
+    calendar = await getUserGoogleCalendar(selectedOptions[0].organizer_id);
+    if (!calendar) {
+      await connection.rollback();
+      transactionStarted = false;
+      return sendError(response, 409, "The organizer must connect Google Calendar before you can confirm this meeting.");
+    }
+
+    const startsAt = new Date(selectedOptions[0].starts_at);
+    const endsAt = new Date(selectedOptions[0].ends_at);
+    const googleEvent = await calendar.events.insert({
+      calendarId: "primary",
+      requestBody: {
+        summary: `Amity Greens meeting with ${applications[0].sponsor_name}`,
+        description: "Meeting time selected by the applicant.",
+        location,
+        start: { dateTime: startsAt.toISOString() },
+        end: { dateTime: endsAt.toISOString() }
+      }
+    });
+    googleEventId = googleEvent.data.id;
+    if (!googleEventId) {
+      throw new Error("Google Calendar did not return an event ID.");
+    }
+
+    const [eventResult] = await connection.execute(
+      `INSERT INTO calendar_events
+        (created_by_user_id, google_event_id, summary, description, location, starts_at, ends_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        selectedOptions[0].organizer_id,
+        googleEventId,
+        `Amity Greens meeting with ${applications[0].sponsor_name}`,
+        "Meeting time selected by the applicant.",
+        location,
+        startsAt,
+        endsAt
+      ]
+    );
+    await connection.execute(
+      `UPDATE application_schedule_options
+       SET selected_at = CURRENT_TIMESTAMP, calendar_event_id = ?
+       WHERE id = ?`,
+      [eventResult.insertId, optionId]
+    );
+    await connection.commit();
+    transactionStarted = false;
+    return response.json({
+      message: "Your meeting time is confirmed and added to the organizer's calendar.",
+      starts_at: startsAt,
+      ends_at: endsAt,
+      location
+    });
+  } catch (error) {
+    if (transactionStarted) {
+      await connection.rollback();
+    }
+    if (calendar && googleEventId) {
+      try {
+        await calendar.events.delete({ calendarId: "primary", eventId: googleEventId });
+      } catch (cleanupError) {
+        console.error("Could not remove the uncommitted Google Calendar event.", cleanupError);
+      }
+    }
+    return next(error);
+  } finally {
+    connection?.release();
+  }
+});
+
 app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"), async (request, response, next) => {
   const connection = await pool.getConnection();
 
   try {
     const { status, remarks = null } = request.body;
-    const allowedStatuses = ["approved", "rejected"];
+    const allowedStatuses = ["rejected"];
 
     if (!allowedStatuses.includes(status)) {
-      return sendError(response, 400, "Status must be approved or rejected.");
+      return sendError(response, 400, "Applications can only be rejected directly; acceptance requires sending a schedule.");
     }
 
     await connection.beginTransaction();
@@ -753,6 +1025,10 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
     if (!applications[0]) {
       await connection.rollback();
       return sendError(response, 404, "Application not found.");
+    }
+    if (applications[0].status !== "pending") {
+      await connection.rollback();
+      return sendError(response, 409, "Only pending applications can be rejected.");
     }
 
     await connection.execute(
@@ -1334,6 +1610,21 @@ app.use((error, request, response, next) => {
   return sendError(response, 500, "An unexpected server error occurred.");
 });
 
-app.listen(port, () => {
-  console.log(`Amity Greens API listening on port ${port}`);
+const startServer = async () => {
+  const scheduleOptionsMigration = await fs.readFile(
+    path.join(__dirname, "..", "database", "migrations", "20261017_create_application_schedule_options.sql"),
+    "utf8"
+  );
+  await pool.query(scheduleOptionsMigration);
+  console.log("Application schedule options migration is ready.");
+
+  app.listen(port, () => {
+    console.log(`Amity Greens API listening on port ${port}`);
+  });
+};
+
+startServer().catch(async (error) => {
+  console.error("The API could not start because its database migration failed.", error);
+  await pool.end();
+  process.exitCode = 1;
 });

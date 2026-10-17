@@ -258,7 +258,7 @@ body:not(#profile) {
 
 .img-quartet {
   width: min(100dvw, 1300px);
-  margin: 8% auto 8%;
+  margin: 8% auto 15%;
 }
 
 .img-quartet h2{
@@ -437,8 +437,8 @@ body:not(#profile) {
 }
 
 #abt {
-  width: 70dvw;
-  margin:8% auto 5%;
+  width: 55dvw;
+  margin:10% auto 5%;
   padding: 20px 50px 50px 50px;
   text-align: center;
   background-color: #eec894;
@@ -655,13 +655,13 @@ footer br + br {
 
 .sponsor-form {
   background-color: antiquewhite;
-  margin-top: 10%;
+  margin-top: 12%;
   padding-bottom: 50px;
   border: 1px solid #062230;
   border-radius: 5px;
   top: 0;
-  width: 60dvw;
-  max-width: 80dvw;
+  width: 55dvw;
+  max-width: 60dvw;
   box-shadow: 0 0 5px 0 #062230;
 }
 
@@ -671,7 +671,7 @@ footer br + br {
   font-size: 20px;
   font-weight: bold;
   margin: 50px 0 px 0;
-  padding-left: 12%;
+  padding-left: 8%;
   padding-bottom: 50px;
   gap: 10px;
 }
@@ -721,7 +721,7 @@ footer br + br {
   font-size: 25px;
   width: 10%;
   height: 1%;
-  margin: 50px auto;
+  margin: 50px auto 5%;
   padding: 10px;
   text-align: center;
   border: 1px solid #093349cc;
@@ -1273,4 +1273,36 @@ footer br + br {
   border: 1px solid #093349;
   background-color: #093349;
   color: #eec894;
+}
+
+.meeting-schedule-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(100%, 620px);
+  margin: 16px 0;
+  padding: 18px;
+  border: 1px solid #062230;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+.meeting-schedule-options label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  background-color: white;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.schedule > label {
+  margin-top: 12px;
+  font-weight: bold;
+}
+
+.submit-sched:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }

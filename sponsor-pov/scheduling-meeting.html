@@ -21,33 +21,22 @@
 </header>
   
     <body>
-<div class="schedule">
-  <h3>Select available dates to schedule a meeting with the organizers.</h3>
-<div class="calendar"></div>
-<div class="selection-row">
-  <div class="time">
-    <select class="timeslot">
-      <option>8:00AM</option>
-      <option>9:00AM</option>
-      <option>10:00AM</option>
-      <option>11:00AM</option>
-      <option>1:00PM</option>
-      <option>2:00PM</option>
-      <option>3:00PM</option>
-      <option>4:00PM</option>
-      <option>5:00PM</option>
-    </select>
-  </div>
-  <select class="location-input" aria-label="Choose a location">
-    <option value="" disabled selected>Choose location</option>
-    <option value="Black Scoop Cafe">Black Scoop Cafe</option>
-    <option value="Raan•Day•Vu">Raan•Day•Vu</option>
-    <option value="IZAKAI">IZAKAI</option>
-    <option value="De Siete">De Siete</option>
-  </select>
-</div>
-  <button class="submit-sched" type="button" data-redirect="frontpage.html">Submit</button>
-</div>
+    <div class="schedule">
+      <h3>Choose one of the meeting times offered by the organizers.</h3>
+      <p id="meeting-schedule-status" role="status" aria-live="polite">Loading available meeting times...</p>
+      <fieldset id="meeting-schedule-options" class="meeting-schedule-options" hidden>
+        <legend>Available times</legend>
+      </fieldset>
+      <label for="meeting-location">Meeting location</label>
+      <select id="meeting-location" class="location-input" required>
+        <option value="" disabled selected>Choose location</option>
+        <option value="Black Scoop Cafe">Black Scoop Cafe</option>
+        <option value="Raan•Day•Vu">Raan•Day•Vu</option>
+        <option value="IZAKAI">IZAKAI</option>
+        <option value="De Siete">De Siete</option>
+      </select>
+      <button id="confirm-meeting-schedule" class="submit-sched" type="button" disabled>Confirm Meeting Time</button>
+    </div>
 
     </body> 
 

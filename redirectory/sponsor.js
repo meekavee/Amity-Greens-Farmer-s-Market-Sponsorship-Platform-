@@ -621,6 +621,91 @@
     });
   }
 
+  const meetingSchedule = document.querySelector(".schedule");
+
+  if (meetingSchedule && api?.getToken()) {
+    const scheduleStatus = document.getElementById("meeting-schedule-status");
+    const scheduleOptions = document.getElementById("meeting-schedule-options");
+    const locationSelect = document.getElementById("meeting-location");
+    const confirmScheduleButton = document.getElementById("confirm-meeting-schedule");
+    const applicationId = new URLSearchParams(window.location.search).get("applicationId");
+
+    if (!applicationId) {
+      scheduleStatus.textContent = "Open the schedule link sent by the organizer to choose a meeting time.";
+    } else {
+      api.request(`/applications/${encodeURIComponent(applicationId)}/schedule-options`)
+        .then(({ options }) => {
+          if (options.some((option) => option.selected_at)) {
+            scheduleStatus.textContent = "A meeting time has already been selected for this application.";
+            return;
+          }
+
+          const availableOptions = options.filter((option) => new Date(option.starts_at) > new Date());
+          if (availableOptions.length === 0) {
+            scheduleStatus.textContent = "There are no available meeting times. Contact the organizer for new options.";
+            return;
+          }
+
+          availableOptions.forEach((option) => {
+            const label = document.createElement("label");
+            const radio = document.createElement("input");
+            const start = new Date(option.starts_at);
+            const end = new Date(option.ends_at);
+            radio.type = "radio";
+            radio.name = "meeting-schedule-option";
+            radio.value = option.id;
+            radio.required = true;
+            label.append(
+              radio,
+              document.createTextNode(` ${start.toLocaleString("en-PH", {
+                dateStyle: "full",
+                timeStyle: "short",
+                timeZone: "Asia/Manila"
+              })}–${end.toLocaleTimeString("en-PH", {
+                hour: "numeric",
+                minute: "2-digit",
+                timeZone: "Asia/Manila"
+              })} (Philippine time)`)
+            );
+            scheduleOptions.append(label);
+          });
+
+          scheduleOptions.hidden = false;
+          scheduleStatus.textContent = "Select one offered time and a location, then confirm your meeting.";
+          confirmScheduleButton.disabled = false;
+        })
+        .catch((error) => {
+          scheduleStatus.textContent = error.message;
+        });
+    }
+
+    confirmScheduleButton.addEventListener("click", async () => {
+      const selectedOption = scheduleOptions.querySelector('input[name="meeting-schedule-option"]:checked');
+      if (!selectedOption || !locationSelect.value) {
+        scheduleStatus.textContent = "Choose an available time and meeting location.";
+        return;
+      }
+
+      confirmScheduleButton.disabled = true;
+      scheduleStatus.textContent = "Confirming your meeting and saving it to the organizer's calendar...";
+      try {
+        const result = await api.request(`/applications/${encodeURIComponent(applicationId)}/schedule-selection`, {
+          method: "POST",
+          body: JSON.stringify({
+            optionId: selectedOption.value,
+            location: locationSelect.value
+          })
+        });
+        scheduleOptions.hidden = true;
+        locationSelect.disabled = true;
+        scheduleStatus.textContent = result.message;
+      } catch (error) {
+        scheduleStatus.textContent = error.message;
+        confirmScheduleButton.disabled = false;
+      }
+    });
+  }
+
   document.addEventListener("click", (event) => {
     const redirectTarget = event.target.closest("[data-redirect]");
 

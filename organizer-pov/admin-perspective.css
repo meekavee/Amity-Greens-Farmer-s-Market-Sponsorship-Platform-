@@ -1729,20 +1729,24 @@ table .date {
   box-shadow: 0 0 3px 0 #093349;
   width: 550px;
   border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   box-sizing: border-box;
+  padding: 12px 20px;
 }
 
-.location input {
-  width: 100%;
-  height: 45px;
-  border: 1px solid #062230;
-  border-radius: 10px;
+.location ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.location li {
+  padding: 8px 0;
   font-size: 16px;
   color: #062230;
-  background-color: white;
+}
+
+.location li + li {
+  border-top: 1px solid #ead6b7;
 }
 
 .timeslot {
@@ -1794,6 +1798,11 @@ table .date {
   justify-content: center;
   gap: 8px;
   margin: 18px 0 28px;
+}
+
+#connect-google-calendar,
+#calendar-connection-status {
+  display: none;
 }
 
 .notify #save-availability:disabled {

@@ -393,6 +393,10 @@
       return;
     }
 
+    if (redirectTarget.matches("#accept, #reject")) {
+      return;
+    }
+
     const destination = redirectTarget.dataset.redirect ||
       (redirectTarget.classList.contains("review") ? "Review-application.html" : "");
 
@@ -1558,66 +1562,56 @@
     });
 
     saveAvailabilityButton.addEventListener("click", async () => {
-      const selectedDate = availabilityDate.value;
-      const selectedTimes = [...document.querySelectorAll(".timeslot input:checked")];
+      const applicationId = sessionStorage.getItem("amityGreensReviewApplicationId");
 
-      if (!selectedDate) {
-        calendarStatus.textContent = "Choose a meeting date first.";
-        availabilityDate.focus();
+      if (!applicationId) {
+        alert("Choose an application and select Accept before preparing its schedule.");
         return;
       }
 
+      const selectedDate = availabilityDate.value;
+      const selectedTimes = [...document.querySelectorAll(".timeslot input:checked")];
+      if (!selectedDate) {
+        calendarStatus.textContent = "Choose a meeting date first.";
+        alert(calendarStatus.textContent);
+        availabilityDate.focus();
+        return;
+      }
       if (selectedTimes.length === 0) {
         calendarStatus.textContent = "Select at least one available time.";
+        alert(calendarStatus.textContent);
         return;
       }
 
       const [year, month, day] = selectedDate.split("-").map(Number);
-      const location = document.querySelector(".location input")?.value.trim() || "";
-      const now = new Date();
       const slots = selectedTimes.map((checkbox) => {
         const [hour, minute] = checkbox.value.split(":").map(Number);
         const startsAt = new Date(year, month - 1, day, hour, minute);
-        return { startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000) };
+        return {
+          startsAt: startsAt.toISOString(),
+          endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000).toISOString()
+        };
       });
-
-      if (slots.some((slot) => slot.startsAt <= now)) {
+      if (slots.some((slot) => new Date(slot.startsAt) <= new Date())) {
         calendarStatus.textContent = "Selected meeting times must be in the future.";
+        alert(calendarStatus.textContent);
         return;
       }
 
       saveAvailabilityButton.disabled = true;
-      let created = 0;
-
-      for (const slot of slots) {
-        try {
-          await api.request("/calendar/events", {
-            method: "POST",
-            body: JSON.stringify({
-              summary: "Amity Greens Sponsor Meeting Availability",
-              description: "Available one-hour meeting slot for a sponsorship discussion.",
-              location,
-              startsAt: slot.startsAt.toISOString(),
-              endsAt: slot.endsAt.toISOString()
-            })
-          });
-          created += 1;
-        } catch (error) {
-          calendarStatus.textContent = created
-            ? `${created} slot(s) were added; the next slot failed: ${error.message}`
-            : error.message;
-          break;
-        }
-      }
-
-      if (created === slots.length) {
-        calendarStatus.textContent = `${created} availability slot(s) added to Google Calendar.`;
-        document.querySelectorAll(".timeslot input:checked").forEach((checkbox) => {
-          checkbox.checked = false;
+      calendarStatus.textContent = "Sending meeting time options to the applicant...";
+      try {
+        await api.request(`/applications/${encodeURIComponent(applicationId)}/schedule`, {
+          method: "POST",
+          body: JSON.stringify({ slots })
         });
+        sessionStorage.removeItem("amityGreensReviewApplicationId");
+        window.location.href = "Application.html";
+      } catch (error) {
+        calendarStatus.textContent = error.message;
+        alert(error.message);
+        saveAvailabilityButton.disabled = false;
       }
-
-      saveAvailabilityButton.disabled = false;
     });
 
     loadCalendarStatus().catch((error) => {
@@ -1631,16 +1625,24 @@
     const decisionButton = event.target.closest("#accept, #reject");
     const applicationId = sessionStorage.getItem("amityGreensReviewApplicationId");
 
-    if (!decisionButton || !applicationId || !api) {
+    if (!decisionButton) {
       return;
     }
 
     event.preventDefault();
-    const status = decisionButton.id === "accept" ? "approved" : "rejected";
+    if (!applicationId || !api) {
+      alert("Open an application from the applications list before making a decision.");
+      return;
+    }
+
+    if (decisionButton.id === "accept") {
+      window.location.href = new URL("schedule-availability.html", window.location.href).href;
+      return;
+    }
 
     api.request(`/applications/${applicationId}/status`, {
       method: "PATCH",
-      body: JSON.stringify({ status })
+      body: JSON.stringify({ status: "rejected" })
     }).then(() => {
       sessionStorage.removeItem("amityGreensReviewApplicationId");
       window.location.href = "Application.html";
