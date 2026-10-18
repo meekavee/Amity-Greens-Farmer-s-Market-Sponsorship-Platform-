@@ -61,6 +61,10 @@
                             <button id="calendar-add-meeting" type="button">Schedule sponsor meeting</button>
                         </div>
                         <h2 id="calendar-month-label"></h2>
+                        <div class="calendar-legend" aria-label="Calendar event types">
+                            <span><span class="calendar-legend-swatch calendar-legend-meeting" aria-hidden="true"></span>Meeting</span>
+                            <span><span class="calendar-legend-swatch calendar-legend-event" aria-hidden="true"></span>Event</span>
+                        </div>
                     </div>
                     <p id="calendar-meeting-sponsor-status" role="status" aria-live="polite"></p>
                     <div class="calendar-weekdays" aria-hidden="true">
@@ -81,6 +85,10 @@
                                 </span>
                             </label>
                             <p id="approved-sponsor-suggestions-status" role="status" aria-live="polite"></p>
+                            <label>
+                                Start date
+                                <input id="calendar-event-start-date" name="startDate" type="date" required>
+                            </label>
                             <label>
                                 End date
                                 <input id="calendar-event-end-date" name="endDate" type="date" required>
@@ -138,7 +146,14 @@
                         </label>
                         <label>
                             Location
-                            <input id="calendar-meeting-location" name="location" type="text" maxlength="255">
+                            <input id="calendar-meeting-location" name="location" type="text" maxlength="255" list="calendar-location-options">
+                            <datalist id="calendar-location-options">
+                                <option value="Located Office"></option>
+                                <option value="Black Scoop Cafe"></option>
+                                <option value="Raan•Day•Vu"></option>
+                                <option value="IZAKAI"></option>
+                                <option value="De Siete"></option>
+                            </datalist>
                         </label>
                         <label>
                             Notes (optional)

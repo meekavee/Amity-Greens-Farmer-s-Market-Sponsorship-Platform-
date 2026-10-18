@@ -37,6 +37,11 @@
         <input id="application-search" type="search" placeholder="Search sponsor name" aria-label="Search sponsor name">
       </div>
       <div class="application-filters">
+        <select id="application-archive" aria-label="Show active applications or archived history">
+          <option value="active">Active applications</option>
+          <option value="archived">Archived history</option>
+          <option value="all">All applications</option>
+        </select>
         <select id="application-status" aria-label="Filter by status">
           <option value="">All statuses</option>
           <option value="pending">Pending</option>
@@ -55,7 +60,7 @@
         
         <div class="to-review"><h2>SPONSORSHIP APPLICATIONS</h2>
         <div class="application-table-scroll" role="region" aria-label="Sponsorship applications" tabindex="0">
-        <table class="table">
+        <table id="application-table" class="table">
   <colgroup>
     <col class="sponsor">
     <col class="date">

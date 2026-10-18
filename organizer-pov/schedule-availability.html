@@ -39,14 +39,28 @@
           <div class="cal-avail">
             <div id="date-title">Date Availability</div>
             <div class="calendar">
-              <label for="availability-date">Choose a meeting date</label>
-              <input id="availability-date" type="date" required>
+              <p id="availability-date-label">Choose a date range</p>
+              <div class="availability-calendar" role="group" aria-labelledby="availability-date-label">
+                <div class="availability-calendar-toolbar">
+                  <button id="availability-previous-month" type="button" aria-label="Previous month">&lt;</button>
+                  <h2 id="availability-month-label"></h2>
+                  <button id="availability-next-month" type="button" aria-label="Next month">&gt;</button>
+                </div>
+                <div class="availability-calendar-weekdays" aria-hidden="true">
+                  <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                </div>
+                <div id="availability-calendar-grid" class="availability-calendar-grid"></div>
+              </div>
+              <p id="availability-selected-date" aria-live="polite">Select a start date, then an end date. Click the same date twice for a single day.</p>
+              <input id="availability-date" type="hidden">
+              <input id="availability-end-date" type="hidden">
             </div>
           </div>
           <div id="location-title">Location</div>
           <div class="location">
             <input list="location-options" type="text" placeholder="Enter or choose location" />
             <datalist id="location-options">
+              <option value="Located Office"></option>
               <option value="Black Scoop Cafe"></option>
               <option value="Raan•Day•Vu"></option>
               <option value="IZAKAI"></option>
@@ -68,6 +82,10 @@
               <label><input type="checkbox" value="16:00"> 4:00PM</label>
               <label><input type="checkbox" value="17:00"> 5:00PM</label>
             </div>
+            <label id="meeting-end-time-label" class="meeting-end-time" hidden>
+              Meeting end time
+              <input id="meeting-end-time" type="time" min="00:00" max="18:00" value="09:00" required>
+            </label>
           </div>
         </div>
       </div>

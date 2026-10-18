@@ -1,8 +1,10 @@
 require("dotenv").config();
 
+// External services and server configuration.
 const bcrypt = require("bcryptjs");
 const cors = require("cors");
 const crypto = require("crypto");
+const ExcelJS = require("exceljs");
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const mysql = require("mysql2/promise");
@@ -64,7 +66,6 @@ const findCalendarConflict = async (connection, startsAt, endsAt, excludeEventId
     `SELECT id, summary, starts_at, ends_at
      FROM calendar_events
      WHERE starts_at < ? AND ends_at > ?
-       AND NOT (TIME(starts_at) = '00:00:00' AND TIME(ends_at) = '00:00:00')
        ${excludedEventClause}
      ORDER BY starts_at
      LIMIT 1
@@ -72,6 +73,40 @@ const findCalendarConflict = async (connection, startsAt, endsAt, excludeEventId
     parameters
   );
   return events[0] || null;
+};
+
+const findNextBusinessMeetingPeriod = async (connection, event) => {
+  const start = new Date(event.starts_at);
+  const end = new Date(event.ends_at);
+  const duration = end.getTime() - start.getTime();
+  const timeParts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: meetingClosingTimeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(start);
+  const time = timeParts
+    .filter(({ type }) => ["hour", "minute", "second"].includes(type))
+    .map(({ value }) => value)
+    .join(":");
+  const currentDate = getManilaDateKey(start);
+  const [year, month, day] = currentDate.split("-").map(Number);
+  const cursor = new Date(Date.UTC(year, month - 1, day + 1));
+
+  for (let attempt = 0; attempt < 370; attempt += 1) {
+    const dateKey = cursor.toISOString().slice(0, 10);
+    if (isMeetingBusinessDay(dateKey)) {
+      const newStart = createManilaDateTime(dateKey, time);
+      const newEnd = new Date(newStart.getTime() + duration);
+      if (newStart > new Date() && isValidMeetingPeriod(newStart, newEnd)) {
+        const conflict = await findCalendarConflict(connection, newStart, newEnd, event.id);
+        if (!conflict) return { startsAt: newStart, endsAt: newEnd };
+      }
+    }
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return null;
 };
 
 const sendCalendarConflict = (response, event) => {
@@ -93,7 +128,66 @@ const sendCalendarConflict = (response, event) => {
 };
 
 const sponsorAvailabilitySummary = "Amity Greens Sponsor Meeting Availability";
+const meetingClosingTimeZone = "Asia/Manila";
+const meetingClosingTimeSeconds = 18 * 60 * 60;
+const meetingClockFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: meetingClosingTimeZone,
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23"
+});
 
+const getClockTimeInSeconds = (date) => {
+  const parts = meetingClockFormatter.formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, Number(value)]));
+  return values.hour * 3600 + values.minute * 60 + values.second;
+};
+
+const isWithinMeetingHours = (startsAt, endsAt) =>
+  getClockTimeInSeconds(startsAt) < meetingClosingTimeSeconds
+  && getClockTimeInSeconds(endsAt) <= meetingClosingTimeSeconds;
+const getManilaDateKey = (date) => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: meetingClosingTimeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+};
+const getManilaWeekday = (date) => new Intl.DateTimeFormat("en-US", {
+  timeZone: meetingClosingTimeZone,
+  weekday: "short"
+}).format(date);
+const getOccupiedManilaDates = (startsAt, endsAt) => {
+  const finalOccupiedInstant = new Date(endsAt.getTime() - 1);
+  const [startYear, startMonth, startDay] = getManilaDateKey(startsAt).split("-").map(Number);
+  const [endYear, endMonth, endDay] = getManilaDateKey(finalOccupiedInstant).split("-").map(Number);
+  const cursor = new Date(Date.UTC(startYear, startMonth - 1, startDay));
+  const finalDate = new Date(Date.UTC(endYear, endMonth - 1, endDay));
+  const dates = [];
+
+  while (cursor <= finalDate) {
+    dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return dates;
+};
+const isMeetingBusinessDay = (dateKey) => {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return weekday >= 1 && weekday <= 4;
+};
+const isValidMeetingPeriod = (startsAt, endsAt) =>
+  endsAt > startsAt
+  && isWithinMeetingHours(startsAt, endsAt)
+  && getOccupiedManilaDates(startsAt, endsAt).every(isMeetingBusinessDay);
+const createManilaDateTime = (dateKey, timeParts) =>
+  new Date(`${dateKey}T${timeParts}+08:00`);
+
+// Optional email verification delivery and allowed frontend origins.
 const mailer = process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD
   ? nodemailer.createTransport({
     service: "gmail",
@@ -124,6 +218,7 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "8mb" }));
 
+// Shared authentication, authorization, and input validation helpers.
 const sendError = (response, status, message) => {
   response.status(status).json({ error: message });
 };
@@ -202,6 +297,7 @@ const sendVerificationEmail = async (email, token) => {
   });
 };
 
+// Email verification token lifecycle and application lookup helpers.
 const issueVerificationToken = async (userId, email) => {
   const token = createVerificationToken();
   const tokenHash = hashVerificationToken(token);
@@ -225,6 +321,7 @@ const issueVerificationToken = async (userId, email) => {
 };
 
 const getApplication = async (applicationId) => {
+  await archiveExpiredApplications();
   const [rows] = await pool.execute(
     `SELECT
       a.id,
@@ -235,6 +332,8 @@ const getApplication = async (applicationId) => {
       a.budget_reference,
       a.budget_outline_data IS NOT NULL AS has_budget_outline,
       a.status,
+      a.archived_at,
+      a.archive_reason,
       a.google_form_sync_status,
       a.google_form_response_id,
       a.google_form_sync_error,
@@ -255,6 +354,7 @@ const getApplication = async (applicationId) => {
   return rows[0];
 };
 
+// Health check and account authentication endpoints.
 app.get("/api/health", async (request, response) => {
   try {
     await pool.query("SELECT 1");
@@ -411,6 +511,7 @@ app.post("/api/auth/logout", requireAuth, (request, response) => {
   response.json({ message: "Sign out recorded. Remove the token from the client." });
 });
 
+// Authenticated user and sponsor profile endpoints.
 app.get("/api/me", requireAuth, async (request, response, next) => {
   try {
     const [users] = await pool.execute(
@@ -541,6 +642,7 @@ app.put("/api/profile", requireAuth, requireRole("sponsor"), async (request, res
   }
 });
 
+// Sponsor applications, organizer review, and application history.
 app.post("/api/applications", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
     const {
@@ -726,12 +828,165 @@ app.post("/api/applications", requireAuth, requireRole("sponsor"), async (reques
   }
 });
 
+const getDashboardReport = async () => {
+  await archiveExpiredApplications();
+  const [currentMonthRows] = await pool.execute(
+    "SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m') AS month"
+  );
+  const [monthlyRows] = await pool.execute(
+    `SELECT DATE_FORMAT(submitted_at, '%Y-%m') AS month,
+            COUNT(*) AS submitted,
+            SUM(status = 'approved') AS approved,
+            SUM(status = 'rejected') AS rejected,
+            SUM(status = 'pending') AS pending
+     FROM sponsorship_applications
+     WHERE submitted_at >= DATE_FORMAT(DATE_SUB(CURRENT_DATE, INTERVAL 11 MONTH), '%Y-%m-01')
+     GROUP BY DATE_FORMAT(submitted_at, '%Y-%m')
+     ORDER BY month`
+  );
+  const [historyRows] = await pool.execute(
+    `SELECT company_name, representative_name, category, status, proposed_amount,
+            DATE_FORMAT(archived_at, '%Y-%m-%d') AS archived_date, archive_reason,
+            DATE_FORMAT(submitted_at, '%Y-%m-%d') AS submitted_date
+     FROM sponsorship_applications
+     ORDER BY submitted_at DESC, id DESC
+     LIMIT 10`
+  );
+
+  const monthlyByKey = new Map(monthlyRows.map((row) => [row.month, row]));
+  const [currentYear, currentMonthNumber] = currentMonthRows[0].month.split("-").map(Number);
+  const currentMonth = new Date(Date.UTC(currentYear, currentMonthNumber - 1, 1));
+  const months = [];
+
+  for (let offset = 11; offset >= 0; offset -= 1) {
+    const monthDate = new Date(Date.UTC(currentMonth.getUTCFullYear(), currentMonth.getUTCMonth() - offset, 1));
+    const month = `${monthDate.getUTCFullYear()}-${String(monthDate.getUTCMonth() + 1).padStart(2, "0")}`;
+    const row = monthlyByKey.get(month);
+    const approved = Number(row?.approved || 0);
+    const rejected = Number(row?.rejected || 0);
+    const pending = Number(row?.pending || 0);
+    const decided = approved + rejected;
+    months.push({
+      month,
+      submitted: Number(row?.submitted || 0),
+      approved,
+      rejected,
+      pending,
+      approvalRate: decided ? approved / decided : null
+    });
+  }
+
+  return {
+    months,
+    history: historyRows.map((row) => ({
+      ...row,
+      proposed_amount: row.proposed_amount === null ? null : Number(row.proposed_amount)
+    }))
+  };
+};
+
+app.get("/api/dashboard/report", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const { months, history } = await getDashboardReport();
+    return response.json({ months, history });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/dashboard/report.xlsx", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  try {
+    const { months } = await getDashboardReport();
+    const [applications] = await pool.execute(
+      `SELECT company_name, representative_name, category, status, proposed_amount,
+              DATE_FORMAT(archived_at, '%Y-%m-%d') AS archived_date, archive_reason,
+              DATE_FORMAT(submitted_at, '%Y-%m-%d') AS submitted_date
+       FROM sponsorship_applications
+       ORDER BY submitted_at DESC, id DESC`
+    );
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "Amity Greens";
+    workbook.created = new Date();
+
+    const monthlySheet = workbook.addWorksheet("Monthly Dashboard");
+    monthlySheet.columns = [
+      { header: "Month", key: "month", width: 14 },
+      { header: "Applications Submitted", key: "submitted", width: 24 },
+      { header: "Approved", key: "approved", width: 14 },
+      { header: "Rejected", key: "rejected", width: 14 },
+      { header: "Pending", key: "pending", width: 14 },
+      { header: "Approval Rate", key: "approvalRate", width: 18 }
+    ];
+    monthlySheet.addRows(months);
+    monthlySheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    monthlySheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF093349" } };
+    monthlySheet.getColumn("approvalRate").numFmt = "0.0%";
+    monthlySheet.views = [{ state: "frozen", ySplit: 1 }];
+
+    const historySheet = workbook.addWorksheet("Sponsorship History");
+    historySheet.columns = [
+      { header: "Sponsor", key: "company_name", width: 30 },
+      { header: "Representative", key: "representative_name", width: 28 },
+      { header: "Submitted", key: "submitted_date", width: 15 },
+      { header: "Category", key: "category", width: 20 },
+      { header: "Status", key: "status", width: 16 },
+      { header: "Archived", key: "archived_date", width: 22 },
+      { header: "Archive Reason", key: "archive_reason", width: 22 },
+      { header: "Proposed Amount (PHP)", key: "proposed_amount", width: 24 }
+    ];
+    historySheet.addRows(applications.map((row) => ({
+      ...row,
+      proposed_amount: row.proposed_amount === null ? null : Number(row.proposed_amount)
+    })));
+    historySheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    historySheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF093349" } };
+    historySheet.getColumn("proposed_amount").numFmt = '"₱"#,##0.00';
+    historySheet.views = [{ state: "frozen", ySplit: 1 }];
+
+    const file = await workbook.xlsx.writeBuffer();
+    response
+      .type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+      .attachment("amity-greens-dashboard-report.xlsx")
+      .send(Buffer.from(file));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+const archiveExpiredApplications = async () => {
+  await pool.execute(
+    `UPDATE sponsorship_applications AS applications
+     SET archived_at = CURRENT_TIMESTAMP,
+         archive_reason = CASE
+           WHEN applications.status = 'pending' THEN 'pending_timeout'
+           ELSE 'resolved_timeout'
+         END
+     WHERE applications.archived_at IS NULL
+       AND (
+         (applications.status = 'pending'
+           AND applications.submitted_at <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
+         OR
+         (applications.status IN ('approved', 'rejected')
+           AND COALESCE(
+             (
+               SELECT MAX(history.changed_at)
+               FROM application_status_history AS history
+               WHERE history.application_id = applications.id
+                 AND history.new_status = applications.status
+             ),
+             applications.updated_at
+           ) <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
+       )`
+  );
+};
+
 app.get("/api/applications", requireAuth, async (request, response, next) => {
   try {
     const status = typeof request.query.status === "string" ? request.query.status : "";
     const category = typeof request.query.category === "string" ? request.query.category.trim() : "";
     const search = typeof request.query.search === "string" ? request.query.search.trim() : "";
     const submittedOn = typeof request.query.submittedOn === "string" ? request.query.submittedOn : "";
+    const archive = typeof request.query.archive === "string" ? request.query.archive : "active";
     const page = Number(request.query.page || 1);
     const pageSize = Number(request.query.pageSize || 20);
     const allowedStatuses = ["pending", "approved", "rejected"];
@@ -744,6 +999,12 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     if (status && !allowedStatuses.includes(status)) {
       return sendError(response, 400, "Status must be pending, approved, or rejected.");
     }
+
+    if (!["active", "archived", "all"].includes(archive)) {
+      return sendError(response, 400, "archive must be active, archived, or all.");
+    }
+
+    await archiveExpiredApplications();
 
     if (search.length > 100) {
       return sendError(response, 400, "Search must be 100 characters or fewer.");
@@ -761,6 +1022,7 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
       LEFT JOIN sponsor_profiles p ON p.user_id = a.sponsor_id`;
     const selectClause = `SELECT a.id, a.sponsor_id, a.category, a.details, a.proposed_amount,
       a.budget_reference, a.status, a.submitted_at, a.updated_at,
+      a.archived_at, a.archive_reason,
       COALESCE(a.contact_email, u.email) AS sponsor_email,
       COALESCE(a.company_name, p.company_name) AS company_name,
       COALESCE(a.representative_name, p.representative_name) AS representative_name
@@ -769,6 +1031,12 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     if (request.user.role === "sponsor") {
       conditions.push("a.sponsor_id = ?");
       values.push(request.user.sub);
+    }
+
+    if (archive === "active") {
+      conditions.push("a.archived_at IS NULL");
+    } else if (archive === "archived") {
+      conditions.push("a.archived_at IS NOT NULL");
     }
 
     if (status) {
@@ -884,6 +1152,7 @@ app.get("/api/applications/:id/history", requireAuth, async (request, response, 
   }
 });
 
+// Sponsor notifications and organizer application decisions.
 app.get("/api/notifications", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
     const [notifications] = await pool.execute(
@@ -936,15 +1205,20 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
       return sendError(response, 400, "Status must be approved or rejected.");
     }
 
+    await archiveExpiredApplications();
     await connection.beginTransaction();
     const [applications] = await connection.execute(
-      "SELECT status, sponsor_id FROM sponsorship_applications WHERE id = ? FOR UPDATE",
+      "SELECT status, sponsor_id, archived_at FROM sponsorship_applications WHERE id = ? FOR UPDATE",
       [request.params.id]
     );
 
     if (!applications[0]) {
       await connection.rollback();
       return sendError(response, 404, "Application not found.");
+    }
+    if (applications[0].archived_at) {
+      await connection.rollback();
+      return sendError(response, 409, "Archived applications are read-only and cannot be changed.");
     }
 
     await connection.execute(
@@ -986,6 +1260,7 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
   }
 });
 
+// Google Calendar authorization, event retrieval, availability, and booking.
 app.get("/api/calendar/connect", requireAuth, requireRole("organizer"), (request, response) => {
   try {
     const oauthClient = getGoogleOAuthClient();
@@ -1081,6 +1356,100 @@ app.get("/api/calendar/events", requireAuth, async (request, response, next) => 
   }
 });
 
+app.post("/api/calendar/meetings/normalize-weekdays", requireAuth, requireRole("organizer"), async (request, response, next) => {
+  const connection = await pool.getConnection();
+  const movedMeetings = [];
+  const unresolvedMeetings = [];
+
+  try {
+    await connection.beginTransaction();
+    const [meetings] = await connection.execute(
+      `SELECT events.id, events.created_by_user_id, events.google_event_id,
+              events.application_id, events.summary, events.description,
+              events.location, events.starts_at, events.ends_at,
+              applications.sponsor_id, applications.company_name
+       FROM calendar_events AS events
+       INNER JOIN sponsorship_applications AS applications ON applications.id = events.application_id
+       WHERE events.ends_at > CURRENT_TIMESTAMP
+       ORDER BY events.starts_at
+       FOR UPDATE`
+    );
+
+    for (const meeting of meetings) {
+      if (isValidMeetingPeriod(new Date(meeting.starts_at), new Date(meeting.ends_at))) continue;
+      const nextPeriod = await findNextBusinessMeetingPeriod(connection, meeting);
+      if (!nextPeriod) {
+        unresolvedMeetings.push({
+          id: meeting.id,
+          sponsor: meeting.company_name,
+          reason: "No conflict-free Monday–Thursday time before 6:00 PM was found in the next year."
+        });
+        continue;
+      }
+
+      await connection.execute(
+        "UPDATE calendar_events SET starts_at = ?, ends_at = ? WHERE id = ?",
+        [nextPeriod.startsAt, nextPeriod.endsAt, meeting.id]
+      );
+      const newMeetingTime = nextPeriod.startsAt.toLocaleString("en-PH", {
+        timeZone: meetingClosingTimeZone,
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit"
+      });
+      await connection.execute(
+        `INSERT INTO notifications
+          (user_id, notification_type, title, message, related_application_id, related_calendar_event_id)
+         VALUES (?, 'meeting_rescheduled', 'Sponsor meeting rescheduled', ?, ?, ?)`,
+        [
+          meeting.sponsor_id,
+          `Your meeting was moved to ${newMeetingTime}${meeting.location ? ` at ${meeting.location}` : ""} because the office is closed Friday through Sunday or after 6:00 PM.`,
+          meeting.application_id,
+          meeting.id
+        ]
+      );
+      movedMeetings.push({ ...meeting, ...nextPeriod });
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    return next(error);
+  } finally {
+    connection.release();
+  }
+
+  const calendarSyncWarnings = [];
+  for (const meeting of movedMeetings) {
+    if (!meeting.google_event_id) continue;
+    try {
+      const calendar = await getUserGoogleCalendar(meeting.created_by_user_id);
+      if (!calendar) {
+        calendarSyncWarnings.push(`${meeting.summary}: Google Calendar is not connected.`);
+        continue;
+      }
+      await calendar.events.update({
+        calendarId: "primary",
+        eventId: meeting.google_event_id,
+        requestBody: {
+          summary: meeting.summary,
+          description: meeting.description || "",
+          location: meeting.location || "",
+          start: { dateTime: meeting.startsAt.toISOString() },
+          end: { dateTime: meeting.endsAt.toISOString() }
+        }
+      });
+    } catch (error) {
+      console.error(`Could not sync rescheduled meeting ${meeting.id} to Google Calendar.`, error);
+      calendarSyncWarnings.push(`${meeting.summary}: Google Calendar update failed.`);
+    }
+  }
+
+  return response.json({ moved: movedMeetings.length, unresolvedMeetings, calendarSyncWarnings });
+});
+
 app.post("/api/calendar/availability", requireAuth, requireRole("organizer"), async (request, response, next) => {
   try {
     const { startsAt, endsAt, location = "" } = request.body;
@@ -1090,10 +1459,11 @@ app.post("/api/calendar/availability", requireAuth, requireRole("organizer"), as
       || !Number.isFinite(endDate.getTime())
       || endDate <= startDate
       || startDate <= new Date()
+      || !isValidMeetingPeriod(startDate, endDate)
       || typeof location !== "string"
       || !location.trim()
       || location.trim().length > 255) {
-      return sendError(response, 400, "Choose a future availability time and a valid location.");
+      return sendError(response, 400, "Choose Monday–Thursday availability ending by 6:00 PM Manila time, in the future, and with a valid location.");
     }
 
     const connection = await pool.getConnection();
@@ -1140,10 +1510,11 @@ app.post("/api/calendar/availability", requireAuth, requireRole("organizer"), as
 
 app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
+    await archiveExpiredApplications();
     const [applications] = await pool.execute(
       `SELECT id, company_name, category
        FROM sponsorship_applications
-       WHERE sponsor_id = ? AND status = 'approved'
+       WHERE sponsor_id = ? AND status = 'approved' AND archived_at IS NULL
        ORDER BY company_name, id`,
       [request.user.sub]
     );
@@ -1156,7 +1527,12 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
        ORDER BY starts_at`,
       [sponsorAvailabilitySummary]
     );
-    return response.json({ applications, availability });
+    return response.json({
+      applications,
+      availability: availability.filter((slot) =>
+        isValidMeetingPeriod(new Date(slot.starts_at), new Date(slot.ends_at))
+      )
+    });
   } catch (error) {
     return next(error);
   }
@@ -1164,6 +1540,7 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
 
 app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
+    await archiveExpiredApplications();
     const { applicationId } = request.body;
     if (!/^\d+$/.test(request.params.id) || !/^\d+$/.test(String(applicationId))) {
       return sendError(response, 400, "Choose a valid available time and approved application.");
@@ -1172,7 +1549,7 @@ app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponso
     const [applications] = await pool.execute(
       `SELECT id, company_name, status
        FROM sponsorship_applications
-       WHERE id = ? AND sponsor_id = ? AND status = 'approved'`,
+       WHERE id = ? AND sponsor_id = ? AND status = 'approved' AND archived_at IS NULL`,
       [applicationId, request.user.sub]
     );
     const application = applications[0];
@@ -1192,9 +1569,27 @@ app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponso
         [request.params.id, sponsorAvailabilitySummary]
       );
       const slot = slots[0];
-      if (!slot || new Date(slot.starts_at) <= new Date()) {
+      if (!slot || new Date(slot.starts_at) <= new Date()
+        || !isValidMeetingPeriod(new Date(slot.starts_at), new Date(slot.ends_at))) {
         await connection.rollback();
         return sendError(response, 409, "That organizer availability is no longer open. Refresh the schedule and choose another time.");
+      }
+
+      const [lockedApplications] = await connection.execute(
+        "SELECT id FROM sponsorship_applications WHERE id = ? AND status = 'approved' AND archived_at IS NULL FOR UPDATE",
+        [application.id]
+      );
+      if (!lockedApplications.length) {
+        await connection.rollback();
+        return sendError(response, 409, "This application is no longer approved for meeting scheduling.");
+      }
+      const [existingMeetings] = await connection.execute(
+        "SELECT id FROM calendar_events WHERE application_id = ? FOR UPDATE",
+        [application.id]
+      );
+      if (existingMeetings.length > 0) {
+        await connection.rollback();
+        return sendError(response, 409, "This application already has a scheduled meeting. Contact the organizer to reschedule it.");
       }
 
       const conflict = await findCalendarConflict(
@@ -1286,8 +1681,10 @@ app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponso
   }
 });
 
+// Organizer-created sponsor meetings and rescheduling.
 app.post("/api/calendar/meetings", requireAuth, requireRole("organizer"), async (request, response, next) => {
   try {
+    await archiveExpiredApplications();
     const { applicationId, startsAt, endsAt, location = "", description = "" } = request.body;
     const startDate = new Date(startsAt);
     const endDate = new Date(endsAt);
@@ -1297,17 +1694,18 @@ app.post("/api/calendar/meetings", requireAuth, requireRole("organizer"), async 
       || !Number.isFinite(endDate.getTime())
       || endDate <= startDate
       || startDate <= new Date()
+      || !isValidMeetingPeriod(startDate, endDate)
       || typeof location !== "string"
       || location.trim().length > 255
       || typeof description !== "string"
       || description.length > 5000) {
-      return sendError(response, 400, "Choose an approved sponsor, a future meeting time, and valid location and description.");
+      return sendError(response, 400, "Choose an approved sponsor, a Monday–Thursday meeting ending by 6:00 PM Manila time, and valid location and description.");
     }
 
     const [applications] = await pool.execute(
       `SELECT id, sponsor_id, company_name, representative_name, contact_email, status
        FROM sponsorship_applications
-       WHERE id = ? AND status = 'approved'`,
+       WHERE id = ? AND status = 'approved' AND archived_at IS NULL`,
       [applicationId]
     );
     const application = applications[0];
@@ -1322,6 +1720,22 @@ app.post("/api/calendar/meetings", requireAuth, requireRole("organizer"), async 
     const summary = `Amity Greens Sponsor Meeting - ${application.company_name}`.slice(0, 255);
     try {
       await connection.beginTransaction();
+      const [lockedApplications] = await connection.execute(
+        "SELECT id FROM sponsorship_applications WHERE id = ? AND status = 'approved' AND archived_at IS NULL FOR UPDATE",
+        [application.id]
+      );
+      if (!lockedApplications.length) {
+        await connection.rollback();
+        return sendError(response, 409, "This application is no longer approved for meeting scheduling.");
+      }
+      const [existingMeetings] = await connection.execute(
+        "SELECT id FROM calendar_events WHERE application_id = ? FOR UPDATE",
+        [application.id]
+      );
+      if (existingMeetings.length > 0) {
+        await connection.rollback();
+        return sendError(response, 409, "This sponsor already has a scheduled meeting. Reschedule the existing meeting instead.");
+      }
       const conflict = await findCalendarConflict(connection, startDate, endDate);
       if (conflict) {
         await connection.rollback();
@@ -1421,11 +1835,12 @@ app.put("/api/calendar/meetings/:id", requireAuth, requireRole("organizer"), asy
       || !Number.isFinite(endDate.getTime())
       || endDate <= startDate
       || startDate <= new Date()
+      || !isValidMeetingPeriod(startDate, endDate)
       || typeof location !== "string"
       || location.trim().length > 255
       || typeof description !== "string"
       || description.length > 5000) {
-      return sendError(response, 400, "Choose a future meeting time and valid location and description.");
+      return sendError(response, 400, "Choose a Monday–Thursday meeting ending by 6:00 PM Manila time and valid location and description.");
     }
 
     const connection = await pool.getConnection();
@@ -1535,6 +1950,7 @@ app.put("/api/calendar/meetings/:id", requireAuth, requireRole("organizer"), asy
   }
 });
 
+// Budget ledger and approval endpoints.
 app.get("/api/budget/transactions", requireAuth, requireRole("organizer"), async (request, response, next) => {
   try {
     const [transactions] = await pool.execute(
@@ -1583,7 +1999,7 @@ app.post("/api/budget/transactions", requireAuth, requireRole("organizer"), asyn
     }
 
     if (!isValidDateOnly(transactionDate) || !isValidDateOnly(endsAtDate) || endsAtDate < transactionDate) {
-      return sendError(response, 400, "Enter a valid date range; the end date cannot be before the start date.");
+      return sendError(response, 400, "Enter a valid budget date range; the end date cannot be before the start date.");
     }
 
     const exclusiveEnd = new Date(`${endsAtDate}T00:00:00Z`);
@@ -1595,6 +2011,16 @@ app.post("/api/budget/transactions", requireAuth, requireRole("organizer"), asyn
     let transactionId;
     try {
       await connection.beginTransaction();
+      const conflict = await findCalendarConflict(
+        connection,
+        `${transactionDate} 00:00:00`,
+        `${exclusiveEndDate} 00:00:00`
+      );
+      if (conflict) {
+        await connection.rollback();
+        return sendCalendarConflict(response, conflict);
+      }
+
       const [eventResult] = await connection.execute(
         `INSERT INTO calendar_events
           (created_by_user_id, google_event_id, summary, description, location, category, starts_at, ends_at)
@@ -1690,40 +2116,58 @@ app.put("/api/budget/transactions/:id", requireAuth, requireRole("organizer"), a
       return sendError(response, 400, "Enter a valid sponsor, category, amount, details, and date range.");
     }
 
-    const [rows] = await pool.execute(
-      `SELECT transactions.calendar_event_id, events.google_event_id
-       FROM budget_transactions AS transactions
-       JOIN calendar_events AS events ON events.id = transactions.calendar_event_id
-       WHERE transactions.id = ?`,
-      [request.params.id]
-    );
-    if (!rows[0]) return sendError(response, 404, "Budget plan not found.");
     const eventEnd = new Date(`${endsAtDate}T00:00:00Z`);
     eventEnd.setUTCDate(eventEnd.getUTCDate() + 1);
     const endDate = eventEnd.toISOString().slice(0, 10);
-    const calendar = rows[0].google_event_id
-      ? await getUserGoogleCalendar(request.user.sub)
-      : null;
-    if (rows[0].google_event_id && !calendar) {
-      return sendError(response, 409, "Reconnect Google Calendar before updating this budget plan.");
-    }
-    if (calendar) {
-      await calendar.events.update({
-        calendarId: "primary",
-        eventId: rows[0].google_event_id,
-        requestBody: {
-          summary: sponsorName.trim(),
-          description: description.trim(),
-          location: normalizedAmount,
-          transparency: "transparent",
-          start: { date: transactionDate },
-          end: { date: endDate }
-        }
-      });
-    }
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
+      const [rows] = await connection.execute(
+        `SELECT transactions.calendar_event_id, events.google_event_id
+         FROM budget_transactions AS transactions
+         JOIN calendar_events AS events ON events.id = transactions.calendar_event_id
+         WHERE transactions.id = ?
+         FOR UPDATE`,
+        [request.params.id]
+      );
+      if (!rows[0]) {
+        await connection.rollback();
+        return sendError(response, 404, "Budget plan not found.");
+      }
+
+      const conflict = await findCalendarConflict(
+        connection,
+        `${transactionDate} 00:00:00`,
+        `${endDate} 00:00:00`,
+        rows[0].calendar_event_id
+      );
+      if (conflict) {
+        await connection.rollback();
+        return sendCalendarConflict(response, conflict);
+      }
+
+      const calendar = rows[0].google_event_id
+        ? await getUserGoogleCalendar(request.user.sub)
+        : null;
+      if (rows[0].google_event_id && !calendar) {
+        await connection.rollback();
+        return sendError(response, 409, "Reconnect Google Calendar before updating this budget plan.");
+      }
+      if (calendar) {
+        await calendar.events.update({
+          calendarId: "primary",
+          eventId: rows[0].google_event_id,
+          requestBody: {
+            summary: sponsorName.trim(),
+            description: description.trim(),
+            location: normalizedAmount,
+            transparency: "transparent",
+            start: { date: transactionDate },
+            end: { date: endDate }
+          }
+        });
+      }
+
       await connection.execute(
         `UPDATE calendar_events
          SET summary = ?, description = ?, location = ?, category = ?, starts_at = ?, ends_at = ?
@@ -1766,6 +2210,7 @@ app.patch("/api/budget/transactions/:id/approval", requireAuth, requireRole("org
   }
 });
 
+// All-day budget events shown in the organizer calendar.
 app.post("/api/calendar/events", requireAuth, requireRole("organizer"), async (request, response, next) => {
   try {
     const {
@@ -1815,8 +2260,10 @@ app.post("/api/calendar/events", requireAuth, requireRole("organizer"), async (r
       startDate = new Date(startsAt);
       endDate = new Date(endsAt);
 
-      if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate <= startDate) {
-        return sendError(response, 400, "Valid start and end times are required; the end must be after the start.");
+      if (Number.isNaN(startDate.getTime())
+        || Number.isNaN(endDate.getTime())
+        || endDate <= startDate) {
+        return sendError(response, 400, "Choose valid start and end times; the end must be after the start.");
       }
 
       startValue = startDate;
@@ -1834,12 +2281,10 @@ app.post("/api/calendar/events", requireAuth, requireRole("organizer"), async (r
     let event;
     try {
       await connection.beginTransaction();
-      if (!allDay) {
-        const conflict = await findCalendarConflict(connection, startDate, endDate);
-        if (conflict) {
-          await connection.rollback();
-          return sendCalendarConflict(response, conflict);
-        }
+      const conflict = await findCalendarConflict(connection, startValue, endValue);
+      if (conflict) {
+        await connection.rollback();
+        return sendCalendarConflict(response, conflict);
       }
 
       const [storedTokens] = await connection.execute(
@@ -1933,41 +2378,58 @@ app.put("/api/calendar/events/:id", requireAuth, requireRole("organizer"), async
       || endsAtDate < startsAtDate) {
       return sendError(response, 400, "Enter a valid sponsor, category, budget, and date range.");
     }
-    const [rows] = await pool.execute(
-      `SELECT events.google_event_id, transactions.id AS budget_id, events.created_by_user_id
-       FROM calendar_events AS events
-       JOIN budget_transactions AS transactions ON transactions.calendar_event_id = events.id
-       WHERE events.id = ?`,
-      [request.params.id]
-    );
-    if (!rows[0]) return sendError(response, 404, "Budget calendar event not found.");
-
     const exclusiveEnd = new Date(`${endsAtDate}T00:00:00Z`);
     exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
     const endDate = exclusiveEnd.toISOString().slice(0, 10);
-    const calendar = rows[0].google_event_id
-      ? await getUserGoogleCalendar(rows[0].created_by_user_id)
-      : null;
-    if (rows[0].google_event_id && !calendar) {
-      return sendError(response, 409, "Reconnect Google Calendar before updating this budget plan.");
-    }
-    if (calendar) {
-      await calendar.events.update({
-        calendarId: "primary",
-        eventId: rows[0].google_event_id,
-        requestBody: {
-          summary: summary.trim(),
-          description,
-          location: normalizedAmount,
-          transparency: "transparent",
-          start: { date: startsAtDate },
-          end: { date: endDate }
-        }
-      });
-    }
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
+      const [rows] = await connection.execute(
+        `SELECT events.google_event_id, transactions.id AS budget_id, events.created_by_user_id
+         FROM calendar_events AS events
+         JOIN budget_transactions AS transactions ON transactions.calendar_event_id = events.id
+         WHERE events.id = ?
+         FOR UPDATE`,
+        [request.params.id]
+      );
+      if (!rows[0]) {
+        await connection.rollback();
+        return sendError(response, 404, "Budget calendar event not found.");
+      }
+
+      const conflict = await findCalendarConflict(
+        connection,
+        `${startsAtDate} 00:00:00`,
+        `${endDate} 00:00:00`,
+        request.params.id
+      );
+      if (conflict) {
+        await connection.rollback();
+        return sendCalendarConflict(response, conflict);
+      }
+
+      const calendar = rows[0].google_event_id
+        ? await getUserGoogleCalendar(rows[0].created_by_user_id)
+        : null;
+      if (rows[0].google_event_id && !calendar) {
+        await connection.rollback();
+        return sendError(response, 409, "Reconnect Google Calendar before updating this budget plan.");
+      }
+      if (calendar) {
+        await calendar.events.update({
+          calendarId: "primary",
+          eventId: rows[0].google_event_id,
+          requestBody: {
+            summary: summary.trim(),
+            description,
+            location: normalizedAmount,
+            transparency: "transparent",
+            start: { date: startsAtDate },
+            end: { date: endDate }
+          }
+        });
+      }
+
       await connection.execute(
         `UPDATE calendar_events
          SET summary = ?, description = ?, location = ?, category = ?, starts_at = ?, ends_at = ?
@@ -1993,6 +2455,7 @@ app.put("/api/calendar/events/:id", requireAuth, requireRole("organizer"), async
   }
 });
 
+// Centralized API error response and server startup.
 app.use((error, request, response, next) => {
   console.error(error);
   if (response.headersSent) {
@@ -2004,4 +2467,14 @@ app.use((error, request, response, next) => {
 
 app.listen(port, () => {
   console.log(`Amity Greens API listening on port ${port}`);
+  archiveExpiredApplications().catch((error) => {
+    console.error("Could not archive expired sponsorship applications.", error);
+  });
 });
+
+const applicationArchiveInterval = setInterval(() => {
+  archiveExpiredApplications().catch((error) => {
+    console.error("Could not archive expired sponsorship applications.", error);
+  });
+}, 6 * 60 * 60 * 1000);
+applicationArchiveInterval.unref();

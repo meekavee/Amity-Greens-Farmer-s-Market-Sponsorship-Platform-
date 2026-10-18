@@ -56,37 +56,45 @@
         </div>
 </section>
 
-        <div class="graph">
-            <div class="monthly-approval"><h2>Monthly Approval Rates</h2></div>
-            <div class="monthly-sponsorship"><h2>Monthly Sponsorship Activity</h2></div>
-        </div>
+        <section class="dashboard-report" aria-label="Sponsorship reports">
+            <div class="dashboard-report-heading">
+                <p id="dashboard-report-status" role="status" aria-live="polite">Loading sponsorship reports...</p>
+                <button id="dashboard-export-excel" type="button" disabled>Download Excel report</button>
+            </div>
+            <div class="graph">
+                <section class="monthly-approval" aria-labelledby="monthly-approval-heading">
+                    <h2 id="monthly-approval-heading">Monthly Approval Rates</h2>
+                    <div id="monthly-approval-chart" class="dashboard-chart" aria-live="polite"></div>
+                </section>
+                <section class="monthly-sponsorship" aria-labelledby="monthly-sponsorship-heading">
+                    <h2 id="monthly-sponsorship-heading">Monthly Sponsorship Activity</h2>
+                    <div id="monthly-sponsorship-chart" class="dashboard-chart" aria-live="polite"></div>
+                    <div class="dashboard-chart-legend" aria-label="Application statuses">
+                        <span><i class="legend-approved" aria-hidden="true"></i>Approved</span>
+                        <span><i class="legend-rejected" aria-hidden="true"></i>Rejected</span>
+                        <span><i class="legend-pending" aria-hidden="true"></i>Pending</span>
+                    </div>
+                </section>
+            </div>
 
-        <div class="activity-history"><h2>SPONSORSHIP HISTORY</h2>
-        <table class="table">
-        <tr>
-            <th>Sponsor Name</th>
-            <th>Date</th>
-            <th>Category</th>
-        </tr>
-        
-        <tr>
-            <td>Green Gables</td>
-            <td>09-23-2026</td>
-            <td>In-Line</td>
-        </tr>
-
-        <tr>
-            <td></td>
-            <td></td>
-            <td></td>
-        </tr>
-
-        <tr>
-            <td></td>
-            <td></td>
-            <td></td>
-        </tr>
-        </table>
-</div>
+            <section class="activity-history" aria-labelledby="sponsorship-history-heading">
+                <h2 id="sponsorship-history-heading">SPONSORSHIP HISTORY</h2>
+                <div class="dashboard-history-scroll">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Sponsor Name</th>
+                                <th scope="col">Date</th>
+                                <th scope="col">Category</th>
+                                <th scope="col">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashboard-history-rows">
+                            <tr><td colspan="4">Loading sponsorship history...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </section>
     </div>
     </body>

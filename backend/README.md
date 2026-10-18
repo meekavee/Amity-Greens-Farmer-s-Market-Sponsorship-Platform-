@@ -3,6 +3,109 @@
 The API stores sponsorship application details in MySQL. It can also submit each
 application to a Google Form through the included Apps Script bridge.
 
+## Start the backend
+
+On Windows, run `start-backend.bat` from the project root. This starts the API
+using the `npm start` script in this directory. Node.js 20 or newer and a
+configured `backend/.env` file are required; the API also needs its MySQL
+database available.
+
+## Database setup
+
+`backend/database/schema.sql` creates the tables for a fresh MySQL database.
+The API does not create the database or tables on startup; it only connects
+using `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from
+`backend/.env`. For an existing database, apply only the migrations required
+for its current schema before starting the API, including
+`backend/database/migrations/20261018_archive_applications_after_30_days.sql`
+for automatic application archiving. Do not apply the obsolete single-day
+scheduling migration described below. `backend/database/sample-data.sql` is
+optional demo data and should not be loaded into production.
+
+## Application retention and history
+
+- Pending applications are flagged and archived after 30 days from submission.
+- Approved and rejected applications are archived 30 days after their latest
+  decision. Archiving removes them from the default active application list;
+  it does not delete or change the application or its status history.
+- The Applications page includes active, archived, and all-application views.
+  Expired pending applications are labelled as flagged; accepted and rejected
+  records remain viewable in history.
+- The backend runs the archive check at startup, every six hours, and when
+  application or dashboard history is requested. Existing databases need the
+  migration above; a fresh database gets the archive columns from `schema.sql`.
+
+## Calendar scheduling updates
+
+- The organizer dashboard reads its monthly charts and recent sponsorship
+  history from MySQL through the organizer-only `/api/dashboard/report` API.
+  Approval rate is approved applications divided by decided applications
+  (approved plus rejected) for each submission month; pending applications
+  are not included in that rate. The activity chart shows monthly submissions
+  split by current status.
+- **Download Excel report** exports a real `.xlsx` workbook with a 12-month
+  dashboard summary and all sponsorship application records in separate
+  worksheets. It uses the same live database, so no separate workbook sync or
+  manual spreadsheet updates are needed.
+- The organizer's embedded date grid supports inclusive start/end date ranges.
+  Month navigation and clickable date buttons select the range; click one date
+  twice for a single-day schedule. Past dates are disabled.
+- Meetings have a start date/time and end date/time. The organizer can use the
+  calendar range picker, choose one start time, and set an end time. Every
+  occupied meeting date must be Monday through Thursday, and the meeting must
+  finish by 6:00 PM Asia/Manila. The same rules apply to published availability
+  and sponsor bookings. When an organizer opens the calendar or schedules a
+  meeting, future meetings that violate the weekday or closing-time rules are
+  moved to the next available Monday–Thursday period and the sponsor is
+  notified. Meetings that cannot be moved are reported for organizer follow-up.
+- Availability is published as separate one-hour slots: each selected start
+  time is created on every date in the selected inclusive range. Sponsors book
+  an individual slot, not the whole range. The availability picker disables
+  weekends, dates covered by all-day events, and time slots that overlap an
+  existing schedule. If existing calendar data cannot be loaded, saving stays
+  disabled.
+- Budget plans and all-day calendar events also support inclusive date ranges.
+  Their stored `ends_at` is exclusive (midnight after the final selected day),
+  matching the Google Calendar all-day event convention. Creating or moving
+  an all-day event or budget entry is rejected if its date range overlaps any
+  existing meeting, availability slot, or event.
+- All-day event dates block meeting creation and sponsor bookings; timed
+  meetings and availability also block overlapping time ranges. The API
+  rechecks conflicts when saving or booking, and an application can have only
+  one scheduled meeting at a time.
+- Events are preferably scheduled Friday through Sunday. Organizers can still
+  choose weekdays after confirming the warning. The meeting and availability
+  location lists include the additional `Located Office` option.
+- The calendar shows multi-day timed and all-day events on every date they
+  occupy. An event ending exactly at midnight does not occupy the following
+  date. A legend, colored counts, event labels, and selected-day details
+  distinguish meetings (navy/teal) from other events (dark cream).
+- `backend/database/migrations/20261018_restrict_schedules_to_single_day.sql`
+  is obsolete and must not be run: it shortens existing multi-day records.
+  If it was already applied, the original date ranges cannot be reconstructed
+  from the database; restore them from a backup if available. Google Calendar
+  events were not changed by that migration.
+
+### Where the calendar behavior lives
+
+- `organizer-pov/schedule-availability.html` and
+  `redirectory/organizer.js` provide the clickable range picker, meeting start
+  and end time controls, and per-date availability-slot submissions.
+- `backend/src/server.js` validates meeting days and duration, checks calendar
+  conflicts, normalizes future meetings that violate the office schedule, and
+  protects the budget/event date range updates. Its section comments label the
+  API groups.
+- `organizer-pov/Calendar.html`, `redirectory/organizer.js`, and
+  `organizer-pov/admin-perspective.css` add the Meeting/Event legend, distinct
+  navy/teal and dark-cream date markers, and matching labels on event details.
+  The UI classifies an event with an application as a meeting; other calendar
+  entries are displayed as events.
+- `organizer-pov/Dashboard.html` and `redirectory/organizer.js` render the
+  database-backed monthly charts, recent application history, and Excel
+  download control. The backend builds the `.xlsx` workbook with ExcelJS.
+- `redirectory/sponsor.js` books an organizer-published slot. The API checks
+  the slot again at booking time.
+
 ## Google Forms submission
 
 The Google Forms REST API supports reading responses but does not provide a
@@ -34,20 +137,12 @@ the response reports the sync state and the backend logs the failure. The sync
 state and any returned Google Form response ID are also saved with the
 application.
 
-## Database migration
+Profile images are stored in MySQL and support JPEG, PNG, or WebP files up to
+2 MB.
 
-Apply the SQL files in `database/migrations/` to existing databases before
-starting the updated API. Fresh databases created from `database/schema.sql`
-already include these tables and columns. Profile images are stored in MySQL
-and support JPEG, PNG, or WebP files up to 2 MB.
-
-The development-only `database/sample-data.sql` seed creates varied future
-meeting times and sponsor notifications for approved demo applications. Do not
-run it against production data.
-
-Organizer meeting and availability saves reject overlapping timed calendar
-entries with HTTP 409 and identify the conflicting event and time. All-day
-budget entries do not block timed meetings.
+Organizer meeting and availability saves reject overlapping calendar entries
+with HTTP 409 and identify the conflicting event and time. All-day events block
+every occupied date, including meeting and availability time ranges.
 
 Organizers publish sponsor availability from `organizer-pov/schedule-availability.html`.
 Each published slot is stored in the application calendar, with its location

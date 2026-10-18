@@ -1,6 +1,78 @@
 (() => {
   const api = window.amityGreensApi;
   const isOrganizerPage = window.location.pathname.includes("/organizer-pov/");
+  const meetingClosingTimeZone = "Asia/Manila";
+  const meetingClosingTimeSeconds = 18 * 60 * 60;
+  const meetingClockFormatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: meetingClosingTimeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
+  });
+  const meetingDateFormatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: meetingClosingTimeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  });
+  const getClockTimeInSeconds = (date) => {
+    const parts = meetingClockFormatter.formatToParts(date);
+    const values = Object.fromEntries(parts.map(({ type, value }) => [type, Number(value)]));
+    return values.hour * 3600 + values.minute * 60 + values.second;
+  };
+  const isWithinMeetingHours = (startsAt, endsAt) =>
+    getClockTimeInSeconds(startsAt) < meetingClosingTimeSeconds
+    && getClockTimeInSeconds(endsAt) <= meetingClosingTimeSeconds;
+  const getManilaDateKey = (date) => {
+    const values = Object.fromEntries(
+      meetingDateFormatter.formatToParts(date).map(({ type, value }) => [type, value])
+    );
+    return `${values.year}-${values.month}-${values.day}`;
+  };
+  const isMeetingBusinessDay = (dateKey) => {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+    return weekday >= 1 && weekday <= 4;
+  };
+  const getManilaTimeKey = (date) => {
+    const parts = Object.fromEntries(
+      meetingClockFormatter.formatToParts(date).map(({ type, value }) => [type, value])
+    );
+    return `${parts.hour}:${parts.minute}`;
+  };
+  const createManilaDateTime = (dateKey, timeKey) => new Date(`${dateKey}T${timeKey}:00+08:00`);
+  const getDateKeysInRange = (startKey, endKey) => {
+    const [year, month, day] = startKey.split("-").map(Number);
+    const [endYear, endMonth, endDay] = endKey.split("-").map(Number);
+    const cursor = new Date(Date.UTC(year, month - 1, day));
+    const finalDate = new Date(Date.UTC(endYear, endMonth - 1, endDay));
+    const keys = [];
+    while (cursor <= finalDate) {
+      keys.push(cursor.toISOString().slice(0, 10));
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return keys;
+  };
+  const getMeetingOccupiedDates = (startsAt, endsAt) => {
+    const [startYear, startMonth, startDay] = getManilaDateKey(startsAt).split("-").map(Number);
+    const lastOccupied = new Date(endsAt.getTime() - 1);
+    const [endYear, endMonth, endDay] = getManilaDateKey(lastOccupied).split("-").map(Number);
+    const cursor = new Date(Date.UTC(startYear, startMonth - 1, startDay));
+    const finalDate = new Date(Date.UTC(endYear, endMonth - 1, endDay));
+    const dates = [];
+    while (cursor <= finalDate) {
+      dates.push(cursor.toISOString().slice(0, 10));
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return dates;
+  };
+  const isValidMeetingPeriod = (startsAt, endsAt) =>
+    Number.isFinite(startsAt.getTime())
+    && Number.isFinite(endsAt.getTime())
+    && endsAt > startsAt
+    && isWithinMeetingHours(startsAt, endsAt)
+    && getMeetingOccupiedDates(startsAt, endsAt).every(isMeetingBusinessDay);
 
   const organizerSessionReady = isOrganizerPage && api
     ? api.requireSession("../landing-page/landing-page.html", "organizer")
@@ -118,6 +190,280 @@
     });
   }
 
+  const approvalChartContainer = document.getElementById("monthly-approval-chart");
+  const activityChartContainer = document.getElementById("monthly-sponsorship-chart");
+  const dashboardHistoryRows = document.getElementById("dashboard-history-rows");
+  const dashboardReportStatus = document.getElementById("dashboard-report-status");
+  const dashboardExcelButton = document.getElementById("dashboard-export-excel");
+
+  if (approvalChartContainer && activityChartContainer && dashboardHistoryRows
+    && dashboardReportStatus && dashboardExcelButton && api?.getToken()) {
+    const svgNamespace = "http://www.w3.org/2000/svg";
+    const svgElement = (name, attributes = {}) => {
+      const element = document.createElementNS(svgNamespace, name);
+      Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
+      return element;
+    };
+    const showChartMessage = (container, message) => {
+      const text = document.createElement("p");
+      text.className = "dashboard-chart-empty";
+      text.textContent = message;
+      container.replaceChildren(text);
+    };
+    const getMonthLabel = (month) => new Date(`${month}-01T00:00:00`).toLocaleDateString(undefined, {
+      month: "short"
+    });
+
+    const renderApprovalChart = (months) => {
+      if (!months.some((month) => month.approvalRate !== null)) {
+        showChartMessage(approvalChartContainer, "No decided applications in the past 12 months.");
+        return;
+      }
+
+      const svg = svgElement("svg", {
+        viewBox: "0 0 600 250",
+        role: "img",
+        "aria-label": "Monthly approval rate for the past 12 months"
+      });
+      const left = 42;
+      const right = 590;
+      const top = 18;
+      const bottom = 198;
+      const step = (right - left) / Math.max(1, months.length - 1);
+      [0, 0.5, 1].forEach((rate) => {
+        const y = bottom - rate * (bottom - top);
+        svg.append(svgElement("line", {
+          x1: left,
+          x2: right,
+          y1: y,
+          y2: y,
+          stroke: "#d8dee0",
+          "stroke-width": 1
+        }));
+        const label = svgElement("text", {
+          x: left - 8,
+          y: y + 4,
+          "text-anchor": "end",
+          fill: "#52636a",
+          "font-size": 11
+        });
+        label.textContent = `${Math.round(rate * 100)}%`;
+        svg.append(label);
+      });
+
+      const points = months
+        .map((month, index) => month.approvalRate === null
+          ? null
+          : {
+            x: left + index * step,
+            y: bottom - month.approvalRate * (bottom - top),
+            month
+          });
+      let segment = [];
+      const appendSegment = () => {
+        if (segment.length > 1) {
+          svg.append(svgElement("polyline", {
+            points: segment.map(({ x, y }) => `${x},${y}`).join(" "),
+            fill: "none",
+            stroke: "#093349",
+            "stroke-width": 3,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round"
+          }));
+        }
+        segment.forEach(({ x, y, month }) => {
+          const point = svgElement("circle", {
+            cx: x,
+            cy: y,
+            r: 4,
+            fill: "#bf8d50",
+            stroke: "#093349",
+            "stroke-width": 2
+          });
+          point.append(svgElement("title"));
+          point.firstChild.textContent = `${getMonthLabel(month.month)}: ${Math.round(month.approvalRate * 100)}%`;
+          svg.append(point);
+        });
+        segment = [];
+      };
+      points.forEach((point, index) => {
+        if (point) segment.push(point);
+        else appendSegment();
+        if (index === points.length - 1) appendSegment();
+      });
+
+      months.forEach((month, index) => {
+        if (index % 2 !== 0 && index !== months.length - 1) return;
+        const label = svgElement("text", {
+          x: left + index * step,
+          y: 226,
+          "text-anchor": "middle",
+          fill: "#52636a",
+          "font-size": 11
+        });
+        label.textContent = getMonthLabel(month.month);
+        svg.append(label);
+      });
+      approvalChartContainer.replaceChildren(svg);
+    };
+
+    const renderActivityChart = (months) => {
+      if (!months.some((month) => month.submitted > 0)) {
+        showChartMessage(activityChartContainer, "No sponsorship applications in the past 12 months.");
+        return;
+      }
+
+      const svg = svgElement("svg", {
+        viewBox: "0 0 600 250",
+        role: "img",
+        "aria-label": "Monthly sponsorship applications by status for the past 12 months"
+      });
+      const left = 40;
+      const right = 590;
+      const top = 18;
+      const bottom = 198;
+      const maxCount = Math.max(1, ...months.map((month) => month.submitted));
+      const tickStep = Math.max(1, Math.ceil(maxCount / 4));
+      const axisMax = Math.max(tickStep, Math.ceil(maxCount / tickStep) * tickStep);
+      const scale = (bottom - top) / axisMax;
+      const step = (right - left) / months.length;
+      for (let value = 0; value <= axisMax; value += tickStep) {
+        const y = bottom - value * scale;
+        svg.append(svgElement("line", {
+          x1: left,
+          x2: right,
+          y1: y,
+          y2: y,
+          stroke: "#d8dee0",
+          "stroke-width": 1
+        }));
+        const label = svgElement("text", {
+          x: left - 8,
+          y: y + 4,
+          "text-anchor": "end",
+          fill: "#52636a",
+          "font-size": 11
+        });
+        label.textContent = String(value);
+        svg.append(label);
+      }
+
+      months.forEach((month, index) => {
+        const x = left + index * step + step * 0.2;
+        const width = step * 0.6;
+        let y = bottom;
+        [
+          { value: month.approved, color: "#093349" },
+          { value: month.rejected, color: "#c08e54" },
+          { value: month.pending, color: "#9caeb5" }
+        ].forEach(({ value, color }) => {
+          if (!value) return;
+          const height = value * scale;
+          y -= height;
+          svg.append(svgElement("rect", {
+            x,
+            y,
+            width,
+            height,
+            fill: color,
+            rx: 2
+          }));
+        });
+        if (index % 2 === 0 || index === months.length - 1) {
+          const label = svgElement("text", {
+            x: left + index * step + step / 2,
+            y: 226,
+            "text-anchor": "middle",
+            fill: "#52636a",
+            "font-size": 11
+          });
+          label.textContent = getMonthLabel(month.month);
+          svg.append(label);
+        }
+      });
+      activityChartContainer.replaceChildren(svg);
+    };
+
+    const renderDashboardHistory = (history) => {
+      dashboardHistoryRows.replaceChildren();
+      if (history.length === 0) {
+        const row = document.createElement("tr");
+        const message = document.createElement("td");
+        message.colSpan = 4;
+        message.textContent = "No sponsorship applications have been submitted.";
+        row.append(message);
+        dashboardHistoryRows.append(row);
+        return;
+      }
+
+      history.forEach((application) => {
+        const row = document.createElement("tr");
+        const status = application.archive_reason === "pending_timeout"
+          ? "Flagged — Pending"
+          : application.archived_date
+            ? `Archived — ${application.status[0].toUpperCase()}${application.status.slice(1)}`
+            : application.status[0].toUpperCase() + application.status.slice(1);
+        [
+          application.company_name || application.representative_name || "Sponsor",
+          new Date(`${application.submitted_date}T00:00:00`).toLocaleDateString(),
+          application.category,
+          status
+        ].forEach((value) => {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.append(cell);
+        });
+        dashboardHistoryRows.append(row);
+      });
+    };
+
+    const loadDashboardReport = async () => {
+      dashboardExcelButton.disabled = true;
+      try {
+        const { months, history } = await api.request("/dashboard/report");
+        renderApprovalChart(months);
+        renderActivityChart(months);
+        renderDashboardHistory(history);
+        dashboardReportStatus.textContent = "Dashboard data is live from the platform database.";
+        dashboardExcelButton.disabled = false;
+      } catch (error) {
+        showChartMessage(approvalChartContainer, "Could not load approval-rate data.");
+        showChartMessage(activityChartContainer, "Could not load sponsorship activity.");
+        dashboardHistoryRows.replaceChildren();
+        const row = document.createElement("tr");
+        const message = document.createElement("td");
+        message.colSpan = 4;
+        message.textContent = `Could not load sponsorship history: ${error.message}`;
+        row.append(message);
+        dashboardHistoryRows.append(row);
+        dashboardReportStatus.textContent = error.message;
+      }
+    };
+
+    dashboardExcelButton.addEventListener("click", async () => {
+      dashboardExcelButton.disabled = true;
+      dashboardReportStatus.textContent = "Preparing Excel report...";
+      try {
+        const file = await api.download("/dashboard/report.xlsx");
+        const url = URL.createObjectURL(file);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "amity-greens-dashboard-report.xlsx";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        dashboardReportStatus.textContent = "Excel report downloaded.";
+      } catch (error) {
+        dashboardReportStatus.textContent = `Could not download Excel report: ${error.message}`;
+      } finally {
+        dashboardExcelButton.disabled = false;
+      }
+    });
+
+    loadDashboardReport();
+  }
+
   const budgetTransactionForm = document.getElementById("budget-transaction-form");
 
   if (budgetTransactionForm && api?.getToken()) {
@@ -167,7 +513,6 @@
     ].join("-");
     transactionEndDateInput.value = transactionDateInput.value;
     transactionEndDateInput.min = transactionDateInput.value;
-
     const hideBudgetSponsorSuggestions = () => {
       budgetSponsorSuggestions.hidden = true;
       transactionSponsorInput.setAttribute("aria-expanded", "false");
@@ -388,8 +733,8 @@
         String(today.getMonth() + 1).padStart(2, "0"),
         String(today.getDate()).padStart(2, "0")
       ].join("-");
-      transactionEndDateInput.min = transactionDateInput.value;
       transactionEndDateInput.value = transactionDateInput.value;
+      transactionEndDateInput.min = transactionDateInput.value;
     };
 
     transactionDateInput.addEventListener("change", () => {
@@ -452,10 +797,11 @@
     window.location.href = new URL(destination, window.location.href).href;
   });
 
-  const applicationTable = document.querySelector(".table");
+  const applicationTable = document.getElementById("application-table");
 
   if (applicationTable && api?.getToken()) {
     const searchInput = document.getElementById("application-search");
+    const archiveFilter = document.getElementById("application-archive");
     const statusFilter = document.getElementById("application-status");
     const categoryFilter = document.getElementById("application-category");
     const dateFilter = document.getElementById("application-date");
@@ -471,6 +817,7 @@
       const search = searchInput?.value.trim();
 
       if (search) parameters.set("search", search);
+      if (archiveFilter?.value) parameters.set("archive", archiveFilter.value);
       if (statusFilter?.value) parameters.set("status", statusFilter.value);
       if (categoryFilter?.value) parameters.set("category", categoryFilter.value);
       if (dateFilter?.value) parameters.set("submittedOn", dateFilter.value);
@@ -504,12 +851,20 @@
           dateCell.textContent = new Date(application.submitted_at).toLocaleDateString();
           statusCell.className = "application-decision";
           statusCell.dataset.status = application.status;
+          if (application.archived_at) {
+            statusCell.dataset.archived = "true";
+            const archiveDate = new Date(application.archived_at).toLocaleDateString();
+            statusCell.title = `Archived ${archiveDate}. This application remains in history.`;
+          }
           if (application.status === "approved") {
-            statusCell.textContent = "Accepted";
-            statusCell.setAttribute("aria-label", "Accepted");
+            statusCell.textContent = application.archived_at ? "Archived — Accepted" : "Accepted";
+            statusCell.setAttribute("aria-label", application.archived_at ? "Archived, accepted" : "Accepted");
           } else if (application.status === "rejected") {
-            statusCell.textContent = "Rejected";
-            statusCell.setAttribute("aria-label", "Rejected");
+            statusCell.textContent = application.archived_at ? "Archived — Rejected" : "Rejected";
+            statusCell.setAttribute("aria-label", application.archived_at ? "Archived, rejected" : "Rejected");
+          } else if (application.archive_reason === "pending_timeout") {
+            statusCell.textContent = "Flagged — Pending";
+            statusCell.setAttribute("aria-label", "Flagged pending application archived after 30 days");
           } else {
             statusCell.textContent = "Pending";
             statusCell.setAttribute("aria-label", "Pending");
@@ -518,7 +873,7 @@
           reviewButton.type = "button";
           reviewButton.dataset.applicationId = application.id;
           reviewButton.dataset.redirect = "Review-application.html";
-          reviewButton.textContent = "Review";
+          reviewButton.textContent = application.archived_at ? "View history" : "Review";
           actionCell.append(reviewButton);
           row.append(sponsorCell, categoryCell, dateCell, statusCell, actionCell);
           applicationTable.append(row);
@@ -541,7 +896,7 @@
       clearTimeout(searchTimeout);
       searchTimeout = setTimeout(resetAndLoad, 250);
     });
-    [statusFilter, categoryFilter, dateFilter].filter(Boolean).forEach((filter) => {
+    [archiveFilter, statusFilter, categoryFilter, dateFilter].filter(Boolean).forEach((filter) => {
       filter.addEventListener("change", resetAndLoad);
     });
     previousButton?.addEventListener("click", () => {
@@ -894,9 +1249,11 @@
         setField("phone", application.sponsor_phone);
         setField("category", application.category);
         setField("amount", application.proposed_amount == null ? "Not specified" : new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(Number(application.proposed_amount)));
-        setField("status", application.status === "approved" || application.status === "rejected"
-          ? application.status
-          : "pending");
+        setField("status", application.archive_reason === "pending_timeout"
+          ? "Flagged — pending for 30 days"
+          : application.archived_at
+            ? `Archived — ${application.status}`
+            : application.status);
         setField("submitted", new Date(application.submitted_at).toLocaleDateString());
         setField("details", application.details);
         setField("budget", application.budget_reference);
@@ -928,12 +1285,27 @@
         }
         clearReviewLoading();
 
+        const archiveNotice = document.getElementById("application-archive-notice");
+        if (application.archived_at && archiveNotice) {
+          archiveNotice.hidden = false;
+          archiveNotice.textContent = application.archive_reason === "pending_timeout"
+            ? "Flagged and archived after remaining pending for 30 days. This application is retained in history."
+            : "Archived 30 days after the decision. This application is retained in history.";
+        }
+
+        if (application.archived_at) {
+          if (decisionPanel) decisionPanel.hidden = true;
+          if (acceptedState) acceptedState.hidden = application.status !== "approved";
+          if (rejectedState) rejectedState.hidden = application.status !== "rejected";
+        }
+
         if (application.status === "approved" || application.status === "rejected") {
           if (decisionPanel) decisionPanel.hidden = true;
           if (acceptedState) acceptedState.hidden = application.status !== "approved";
           if (rejectedState) rejectedState.hidden = application.status !== "rejected";
           if (acceptedScheduleLink && application.status === "approved") {
             acceptedScheduleLink.href = `schedule-availability.html?applicationId=${encodeURIComponent(application.id)}`;
+            acceptedScheduleLink.hidden = Boolean(application.archived_at);
           }
         }
       }).catch((error) => {
@@ -958,6 +1330,7 @@
     const eventSummaryInput = document.getElementById("calendar-event-summary");
     const approvedSponsorSuggestions = document.getElementById("approved-sponsor-suggestions");
     const approvedSponsorSuggestionsStatus = document.getElementById("approved-sponsor-suggestions-status");
+    const eventStartDateInput = document.getElementById("calendar-event-start-date");
     const eventEndDateInput = document.getElementById("calendar-event-end-date");
     const eventCategoryInput = document.getElementById("calendar-event-category");
     const eventLocationInput = document.getElementById("calendar-event-location");
@@ -1030,19 +1403,25 @@
       eventForm.reset();
       eventFormStatus.textContent = "";
       eventSummaryInput.setCustomValidity("");
+      eventStartDateInput.setCustomValidity("");
       eventEndDateInput.setCustomValidity("");
       eventCategoryInput.setCustomValidity("");
       editingBudgetEventId = eventToEdit?.id || null;
       eventPopupTitle.textContent = editingBudgetEventId ? "Edit budget plan" : "Add event";
-      eventSubmitButton.textContent = editingBudgetEventId ? "Update budget plan" : "Add event";
-      eventEndDateInput.min = selectedDateKey;
+      eventSubmitButton.textContent = editingBudgetEventId ? "Move event" : "Add event";
+      eventStartDateInput.value = selectedDateKey;
+      eventStartDateInput.min = selectedDateKey;
+      eventEndDateInput.min = eventStartDateInput.value;
       eventEndDateInput.value = selectedDateKey;
       if (eventToEdit) {
         eventSummaryInput.value = eventToEdit.summary;
         eventCategoryInput.value = eventToEdit.category || "";
         eventLocationInput.value = String(eventToEdit.budget_amount || eventToEdit.location || "").replace(/^₱/, "");
         eventDescriptionInput.value = eventToEdit.description || "";
-        eventEndDateInput.value = getEventEndDateKey(eventToEdit);
+        eventStartDateInput.value = getEventStartDateKey(eventToEdit);
+        eventStartDateInput.min = toCalendarDateKey(today);
+        eventEndDateInput.min = eventStartDateInput.value;
+        eventEndDateInput.value = eventToEdit.end_date || selectedDateKey;
       }
       eventPopup.hidden = false;
       positionEventPopup();
@@ -1108,10 +1487,17 @@
     const getEventDateKey = (dateValue) => String(dateValue).slice(0, 10);
 
     const isAllDayEvent = (event) => event.all_day === true || event.all_day === 1 || event.all_day === "1";
+    const isMeetingEvent = (event) => Boolean(event.application_id);
     const getEventStartDateKey = (event) => event.start_date || getEventDateKey(event.starts_at);
-    const getEventEndDateKey = (event) => event.end_date || (isAllDayEvent(event)
-      ? getInclusiveEndDateKey(event)
-      : getEventDateKey(event.ends_at));
+    const getEventEndDateKey = (event) => event.end_date || getEventDateKey(event.ends_at);
+    const getTimedEventLastDateKey = (event) => {
+      const endDate = new Date(event.ends_at);
+      if (Number.isNaN(endDate.getTime())) return "";
+      if (endDate.getHours() === 0 && endDate.getMinutes() === 0 && endDate.getSeconds() === 0) {
+        endDate.setDate(endDate.getDate() - 1);
+      }
+      return toCalendarDateKey(endDate);
+    };
 
     const formatDateKey = (dateKey, options = { month: "short", day: "numeric" }) =>
       dateFromKey(dateKey).toLocaleDateString(undefined, options);
@@ -1121,6 +1507,21 @@
       if (Number.isNaN(date.getTime())) return "";
       date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
       return date.toISOString().slice(0, 16);
+    };
+
+    const getMeetingEndValue = (startsValue) => {
+      const start = new Date(startsValue);
+      const end = new Date(start.getTime() + 60 * 60 * 1000);
+      return toDateTimeLocalValue(end);
+    };
+
+    const updateMeetingEndBounds = () => {
+      const startsValue = meetingStartInput.value;
+      if (!startsValue) return;
+      meetingEndInput.min = startsValue;
+      if (meetingEndInput.value <= startsValue) {
+        meetingEndInput.value = getMeetingEndValue(startsValue);
+      }
     };
 
     const openMeetingDialog = (eventToEdit = null) => {
@@ -1140,13 +1541,28 @@
       const nextHour = new Date();
       nextHour.setMinutes(0, 0, 0);
       nextHour.setHours(nextHour.getHours() + 1);
-      const defaultStart = todayAtNine > nextHour ? todayAtNine : nextHour;
-      const defaultEnd = new Date(defaultStart.getTime() + 60 * 60 * 1000);
+      const preferredStart = todayAtNine > nextHour ? todayAtNine : nextHour;
+      let defaultStart = getClockTimeInSeconds(preferredStart) < meetingClosingTimeSeconds
+        ? preferredStart
+        : new Date(nextHour.getFullYear(), nextHour.getMonth(), nextHour.getDate() + 1, 9);
+      while (!isMeetingBusinessDay(getManilaDateKey(defaultStart))) {
+        defaultStart.setDate(defaultStart.getDate() + 1);
+        defaultStart.setHours(9, 0, 0, 0);
+      }
       meetingStartInput.min = toDateTimeLocalValue(new Date());
       meetingStartInput.value = toDateTimeLocalValue(eventToEdit?.starts_at || defaultStart);
-      meetingEndInput.value = toDateTimeLocalValue(eventToEdit?.ends_at || defaultEnd);
+      meetingEndInput.value = eventToEdit?.ends_at
+        ? toDateTimeLocalValue(eventToEdit.ends_at)
+        : getMeetingEndValue(meetingStartInput.value);
+      updateMeetingEndBounds();
 
       if (eventToEdit) {
+        selectedDateKey = getEventStartDateKey(eventToEdit);
+        displayedMonth = new Date(
+          dateFromKey(selectedDateKey).getFullYear(),
+          dateFromKey(selectedDateKey).getMonth(),
+          1
+        );
         meetingApplicationInput.value = String(eventToEdit.application_id);
         meetingLocationInput.value = eventToEdit.location || "";
         meetingDescriptionInput.value = eventToEdit.description || "";
@@ -1178,47 +1594,60 @@
       requestedMeetingOpened = true;
     };
 
-    const getInclusiveEndDateKey = (event) => {
-      const endDate = dateFromKey(getEventDateKey(event.ends_at));
-      endDate.setDate(endDate.getDate() - 1);
-      return toCalendarDateKey(endDate);
-    };
-
     const getEventsForDate = (dateKey) => {
       const search = searchInput?.value.trim().toLowerCase() || "";
 
       return allEvents.filter((event) => {
         const startsAt = new Date(event.starts_at);
+        const endDateKey = isAllDayEvent(event)
+          ? getEventEndDateKey(event)
+          : getTimedEventLastDateKey(event);
         const matchesDate = isAllDayEvent(event)
-          ? getEventStartDateKey(event) <= dateKey && dateKey <= getEventEndDateKey(event)
-          : !Number.isNaN(startsAt.getTime()) && toCalendarDateKey(startsAt) === dateKey;
+          ? getEventStartDateKey(event) <= dateKey && dateKey <= endDateKey
+          : !Number.isNaN(startsAt.getTime())
+            && getEventStartDateKey(event) <= dateKey
+            && dateKey <= endDateKey;
         const matchesSearch = !search || `${event.summary} ${event.location || ""}`.toLowerCase().includes(search);
         return matchesDate && matchesSearch;
       }).sort((first, second) => String(first.starts_at).localeCompare(String(second.starts_at)));
     };
 
-    const createEventItem = (event, tooltip = false) => {
+    const createEventItem = (event, tooltip = false, dateKey = selectedDateKey) => {
       const item = document.createElement(tooltip ? "li" : "article");
-      if (!tooltip) item.className = "calendar-selected-event";
+      item.className = tooltip ? "" : "calendar-selected-event";
+      item.dataset.eventType = isMeetingEvent(event) ? "meeting" : "event";
 
       const startsAt = new Date(event.starts_at);
+      const startsDateKey = getEventStartDateKey(event);
+      const endsDateKey = isAllDayEvent(event)
+        ? getEventEndDateKey(event)
+        : getTimedEventLastDateKey(event);
+      const typeLabel = document.createElement("span");
+      typeLabel.className = "calendar-event-type";
+      typeLabel.textContent = isMeetingEvent(event) ? "Meeting" : "Event";
+      item.append(typeLabel);
       const summary = document.createElement("strong");
       summary.textContent = event.summary;
       item.append(summary);
 
       if (isAllDayEvent(event)) {
-        const inclusiveEndDateKey = getEventEndDateKey(event);
         const dateLabel = document.createElement("span");
-        const rangeLabel = inclusiveEndDateKey > getEventStartDateKey(event)
-          ? ` · Through ${formatDateKey(inclusiveEndDateKey, { month: "short", day: "numeric", year: "numeric" })}`
-          : "";
-        dateLabel.textContent = `All day${rangeLabel}`;
+        dateLabel.textContent = startsDateKey === endsDateKey
+          ? "All day"
+          : `All day · ${formatDateKey(startsDateKey)} – ${formatDateKey(endsDateKey)}`;
         item.append(dateLabel);
       } else {
-        const time = document.createElement("time");
-        time.dateTime = startsAt.toISOString();
-        time.textContent = startsAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-        item.prepend(time);
+        if (dateKey === startsDateKey) {
+          const time = document.createElement("time");
+          time.dateTime = startsAt.toISOString();
+          time.textContent = startsAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+          item.prepend(time);
+        } else {
+          const continuation = document.createElement("span");
+          continuation.className = "calendar-event-continuation";
+          continuation.textContent = "Continues";
+          item.append(continuation);
+        }
       }
 
       if (event.location) {
@@ -1231,21 +1660,26 @@
         item.append(location);
       }
 
-      if (!tooltip && isAllDayEvent(event) && event.budget_id) {
+      if (!tooltip && isAllDayEvent(event)) {
         const approval = document.createElement("span");
-        approval.textContent = event.approval_status === "approved" ? "Approved budget" : "Pending budget approval";
+        approval.textContent = event.budget_id
+          ? (event.approval_status === "approved" ? "Approved budget" : "Pending budget approval")
+          : "All-day event";
         const editButton = document.createElement("button");
         editButton.type = "button";
-        editButton.dataset.calendarBudgetAction = "edit";
+        editButton.dataset.calendarEventAction = "edit";
         editButton.dataset.eventId = event.id;
-        editButton.textContent = "Edit budget";
-        const approvalButton = document.createElement("button");
-        approvalButton.type = "button";
-        approvalButton.dataset.calendarBudgetAction = "approval";
-        approvalButton.dataset.budgetId = event.budget_id;
-        approvalButton.dataset.nextStatus = event.approval_status === "approved" ? "planned" : "approved";
-        approvalButton.textContent = event.approval_status === "approved" ? "Revoke approval" : "Approve budget";
-        item.append(approval, editButton, approvalButton);
+        editButton.textContent = "Move event";
+        item.append(approval, editButton);
+        if (event.budget_id) {
+          const approvalButton = document.createElement("button");
+          approvalButton.type = "button";
+          approvalButton.dataset.calendarBudgetAction = "approval";
+          approvalButton.dataset.budgetId = event.budget_id;
+          approvalButton.dataset.nextStatus = event.approval_status === "approved" ? "planned" : "approved";
+          approvalButton.textContent = event.approval_status === "approved" ? "Revoke approval" : "Approve budget";
+          item.append(approvalButton);
+        }
       }
 
       if (!tooltip && event.application_id) {
@@ -1262,7 +1696,11 @@
       if (event.ends_at && !isAllDayEvent(event)) {
         const endTime = new Date(event.ends_at);
         const endLabel = document.createElement("span");
-        endLabel.textContent = `Until ${endTime.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+        const endDate = toCalendarDateKey(endTime);
+        const rangeEnd = endsDateKey === startsDateKey
+          ? ""
+          : ` ${formatDateKey(endDate, { month: "short", day: "numeric" })}`;
+        endLabel.textContent = `Until${rangeEnd} ${endTime.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
         item.append(endLabel);
       }
 
@@ -1287,7 +1725,7 @@
         return;
       }
 
-      events.forEach((event) => selectedEvents.append(createEventItem(event)));
+      events.forEach((event) => selectedEvents.append(createEventItem(event, false, selectedDateKey)));
     };
 
     const renderCalendar = () => {
@@ -1313,8 +1751,14 @@
         const date = new Date(year, month, dayNumber);
         const dateKey = toCalendarDateKey(date);
         const events = getEventsForDate(dateKey);
+        const meetingCount = events.filter(isMeetingEvent).length;
+        const otherEventCount = events.length - meetingCount;
         const dayCell = document.createElement("div");
         dayCell.className = "calendar-day";
+        const officeClosed = !isMeetingBusinessDay(dateKey);
+        const allDayEvent = events.some(isAllDayEvent);
+        if (officeClosed) dayCell.classList.add("calendar-day-office-closed");
+        if (allDayEvent) dayCell.classList.add("calendar-day-event-occupied");
         dayCell.dataset.column = String(cellIndex % 7);
 
         const dayButton = document.createElement("button");
@@ -1323,7 +1767,17 @@
         dayButton.setAttribute("aria-pressed", String(dateKey === selectedDateKey));
         dayButton.setAttribute("aria-haspopup", "dialog");
         dayButton.setAttribute("aria-controls", "calendar-event-popup");
-        dayButton.setAttribute("aria-label", `${formatCalendarDate(date)}${events.length ? `, ${events.length} scheduled interviews or events, schedule issued` : ", no schedule issued"}`);
+        if (officeClosed) {
+          dayButton.setAttribute("aria-description", "The office is closed for meetings Friday through Sunday.");
+        }
+        if (allDayEvent) {
+          dayButton.setAttribute("aria-description", "This date is blocked by an all-day event.");
+        }
+        const eventSummary = [
+          meetingCount ? `${meetingCount} meeting${meetingCount === 1 ? "" : "s"}` : "",
+          otherEventCount ? `${otherEventCount} event${otherEventCount === 1 ? "" : "s"}` : ""
+        ].filter(Boolean).join(", ");
+        dayButton.setAttribute("aria-label", `${formatCalendarDate(date)}${eventSummary ? `, ${eventSummary}` : ", no schedule issued"}`);
         if (dateKey === toCalendarDateKey(today)) dayButton.setAttribute("aria-current", "date");
 
         const dayNumberLabel = document.createElement("span");
@@ -1337,17 +1791,34 @@
           const issuedMark = document.createElement("span");
           issuedMark.setAttribute("aria-hidden", "true");
           issuedMark.textContent = "\u2713";
-          const eventCount = document.createElement("span");
-          eventCount.className = "calendar-event-count";
-          eventCount.textContent = String(events.length);
-          markers.append(issuedMark, eventCount);
+          markers.append(issuedMark);
+          if (meetingCount > 0) {
+            const meetingMarker = document.createElement("span");
+            meetingMarker.className = "calendar-event-count calendar-event-count-meeting";
+            meetingMarker.textContent = String(meetingCount);
+            meetingMarker.setAttribute("aria-label", `${meetingCount} meeting${meetingCount === 1 ? "" : "s"}`);
+            markers.append(meetingMarker);
+          }
+          if (otherEventCount > 0) {
+            const eventMarker = document.createElement("span");
+            eventMarker.className = "calendar-event-count calendar-event-count-event";
+            eventMarker.textContent = String(otherEventCount);
+            eventMarker.setAttribute("aria-label", `${otherEventCount} event${otherEventCount === 1 ? "" : "s"}`);
+            markers.append(eventMarker);
+          }
         }
         dayButton.append(markers);
         dayButton.addEventListener("click", () => {
           selectedDateKey = dateKey;
           renderCalendar();
           renderSelectedDate();
-          openEventPopup();
+          if (allDayEvent) {
+            closeEventPopup();
+            meetingSponsorStatus.textContent = "This date is occupied by an all-day event. Move or edit that event before scheduling another.";
+          } else {
+            meetingSponsorStatus.textContent = "";
+            openEventPopup();
+          }
         });
 
         const tooltip = document.createElement("div");
@@ -1365,7 +1836,7 @@
         } else {
           const tooltipList = document.createElement("ul");
           tooltipList.className = "calendar-tooltip-list";
-          events.forEach((event) => tooltipList.append(createEventItem(event, true)));
+          events.forEach((event) => tooltipList.append(createEventItem(event, true, dateKey)));
           tooltip.append(tooltipList);
         }
 
@@ -1396,13 +1867,16 @@
           hour: "numeric",
           minute: "2-digit"
         });
+      if (!isAllDayEvent(event) && getTimedEventLastDateKey(event) > getEventStartDateKey(event)) {
+        date.textContent += ` – ${formatDateKey(getTimedEventLastDateKey(event), { weekday: "short", month: "short", day: "numeric" })}`;
+      }
       container.append(summary, date);
     };
 
     const renderUpcomingEvents = () => {
       const futureEvents = allEvents
         .filter((event) => isAllDayEvent(event)
-          ? getEventEndDateKey(event) >= toCalendarDateKey(new Date())
+          ? getEventStartDateKey(event) >= toCalendarDateKey(new Date())
           : new Date(event.starts_at) >= new Date())
         .sort((first, second) => new Date(first.starts_at) - new Date(second.starts_at));
       const upcomingInterviews = futureEvents.filter((event) => /interview|meeting/i.test(event.summary));
@@ -1411,7 +1885,19 @@
       renderUpcomingCard(upcomingMeetingPanel, upcomingInterviews[0], "No upcoming interviews");
     };
 
+    let weekendMeetingsNormalized = false;
     const refreshCalendarEvents = async () => {
+      if (!weekendMeetingsNormalized) {
+        const result = await api.request("/calendar/meetings/normalize-weekdays", { method: "POST" });
+        weekendMeetingsNormalized = true;
+        if (result.moved || result.unresolvedMeetings.length || result.calendarSyncWarnings.length) {
+          meetingSponsorStatus.textContent = [
+            result.moved ? `${result.moved} future meeting(s) were moved to Monday–Thursday.` : "",
+            ...result.unresolvedMeetings.map(({ sponsor, reason }) => `${sponsor}: ${reason}`),
+            ...result.calendarSyncWarnings
+          ].filter(Boolean).join(" ");
+        }
+      }
       const { events } = await api.request("/calendar/events");
       allEvents.splice(0, allEvents.length, ...events);
       renderUpcomingEvents();
@@ -1422,7 +1908,9 @@
     };
 
     selectedEvents.addEventListener("click", async (clickEvent) => {
-      const button = clickEvent.target.closest("button[data-calendar-meeting-action], button[data-calendar-budget-action]");
+      const button = clickEvent.target.closest(
+        "button[data-calendar-meeting-action], button[data-calendar-budget-action], button[data-calendar-event-action]"
+      );
       if (!button) return;
 
       if (button.dataset.calendarMeetingAction === "edit") {
@@ -1450,6 +1938,21 @@
         return;
       }
 
+      if (button.dataset.calendarEventAction === "edit") {
+        const eventToEdit = allEvents.find((item) => String(item.id) === button.dataset.eventId);
+        if (!eventToEdit) {
+          eventFormStatus.textContent = "Calendar event not found.";
+          return;
+        }
+        selectedDateKey = getEventStartDateKey(eventToEdit);
+        const [year, month] = selectedDateKey.split("-").map(Number);
+        displayedMonth = new Date(year, month - 1, 1);
+        renderCalendar();
+        renderSelectedDate();
+        openEventPopup(eventToEdit);
+        return;
+      }
+
       button.disabled = true;
       try {
         await api.request(`/budget/transactions/${button.dataset.budgetId}/approval`, {
@@ -1464,6 +1967,13 @@
     });
 
     eventSummaryInput.addEventListener("input", () => eventSummaryInput.setCustomValidity(""));
+    eventStartDateInput.addEventListener("change", () => {
+      eventStartDateInput.setCustomValidity("");
+      eventEndDateInput.min = eventStartDateInput.value;
+      if (eventEndDateInput.value < eventStartDateInput.value) {
+        eventEndDateInput.value = eventStartDateInput.value;
+      }
+    });
     eventSummaryInput.addEventListener("input", () => {
       activeSponsorSuggestion = -1;
       renderSponsorSuggestions();
@@ -1514,8 +2024,13 @@
       const option = clickEvent.target.closest('[role="option"]');
       if (option) selectSponsorSuggestion(option.dataset.sponsorName);
     });
-    eventEndDateInput.addEventListener("input", () => eventEndDateInput.setCustomValidity(""));
     eventCategoryInput.addEventListener("change", () => eventCategoryInput.setCustomValidity(""));
+    eventEndDateInput.addEventListener("change", () => {
+      eventEndDateInput.setCustomValidity("");
+      if (eventEndDateInput.value < eventStartDateInput.value) {
+        eventEndDateInput.value = eventStartDateInput.value;
+      }
+    });
     eventCancelButton.addEventListener("click", () => closeEventPopup(true));
     document.addEventListener("keydown", (keyEvent) => {
       if (keyEvent.key === "Escape" && !eventPopup.hidden) {
@@ -1580,6 +2095,7 @@
     loadApprovedSponsorSuggestions();
     addMeetingButton.addEventListener("click", () => openMeetingDialog());
     meetingCancelButton.addEventListener("click", () => meetingDialog.close());
+    meetingStartInput.addEventListener("change", updateMeetingEndBounds);
     meetingForm.addEventListener("submit", async (submitEvent) => {
       submitEvent.preventDefault();
       meetingStatus.textContent = "";
@@ -1598,7 +2114,11 @@
         meetingStartInput.focus();
         return;
       }
-
+      if (!isValidMeetingPeriod(startDate, endDate)) {
+        meetingStatus.textContent = "Meetings must take place Monday–Thursday and finish by 6:00 PM Manila time.";
+        meetingEndInput.focus();
+        return;
+      }
       const submitButton = meetingForm.querySelector('button[type="submit"]');
       submitButton.disabled = true;
       try {
@@ -1636,24 +2156,58 @@
         return;
       }
 
-      if (!eventEndDateInput.value || eventEndDateInput.value < selectedDateKey) {
-        eventEndDateInput.setCustomValidity("End date must be on or after the selected start date.");
-        eventEndDateInput.reportValidity();
-        return;
-      }
-
       if (!eventCategoryInput.value) {
         eventCategoryInput.setCustomValidity("Select a sponsorship category.");
         eventCategoryInput.reportValidity();
         return;
       }
 
+      const eventStartDate = eventStartDateInput.value;
+      const eventEndDate = eventEndDateInput.value;
+      if (!eventStartDate || !eventEndDate || eventEndDate < eventStartDate) {
+        eventStartDateInput.setCustomValidity("Choose a valid event start and end date.");
+        eventStartDateInput.reportValidity();
+        return;
+      }
+
+      eventStartDateInput.setCustomValidity("");
+      if (eventEndDate < eventStartDate) {
+        eventEndDateInput.setCustomValidity("End date must be on or after the selected start date.");
+        eventEndDateInput.reportValidity();
+        return;
+      }
+
       eventEndDateInput.setCustomValidity("");
       eventCategoryInput.setCustomValidity("");
+      const editing = Boolean(editingBudgetEventId);
+      const eventBeingEdited = editingBudgetEventId
+        ? allEvents.find((event) => String(event.id) === String(editingBudgetEventId))
+        : null;
+      const eventDatesChanged = Boolean(eventBeingEdited
+        && (eventStartDate !== getEventStartDateKey(eventBeingEdited)
+          || eventEndDate !== getEventEndDateKey(eventBeingEdited)));
+      const eventIncludesNonWeekendDay = (() => {
+        const cursor = dateFromKey(eventStartDate);
+        const final = dateFromKey(eventEndDate);
+        while (cursor <= final) {
+          if (isMeetingBusinessDay(toCalendarDateKey(cursor))) return true;
+          cursor.setDate(cursor.getDate() + 1);
+        }
+        return false;
+      })();
+      if (eventDatesChanged && !window.confirm(
+        `Move this event from ${getEventStartDateKey(eventBeingEdited)}–${getEventEndDateKey(eventBeingEdited)} to ${eventStartDate}–${eventEndDate}? The calendar and budget records will be updated.`
+      )) {
+        return;
+      }
+      if (eventIncludesNonWeekendDay && !window.confirm(
+        "Events are preferably scheduled Friday through Sunday. This date range includes another weekday. Schedule the event anyway?"
+      )) {
+        return;
+      }
       eventSubmitButton.disabled = true;
 
       try {
-        const editing = Boolean(editingBudgetEventId);
         await api.request(editing
           ? `/calendar/events/${editingBudgetEventId}`
           : "/calendar/events", {
@@ -1663,19 +2217,20 @@
             description: eventDescriptionInput.value.trim(),
             amount: eventLocationInput.value.trim(),
             category: eventCategoryInput.value,
-            startsAtDate: selectedDateKey,
-            endsAtDate: eventEndDateInput.value
+            startsAtDate: eventStartDate,
+            endsAtDate: eventEndDate
           } : {
             summary: eventSummaryInput.value.trim(),
             description: eventDescriptionInput.value.trim(),
             location: eventLocationInput.value.trim(),
             category: eventCategoryInput.value,
             allDay: true,
-            startsAtDate: selectedDateKey,
-            endsAtDate: eventEndDateInput.value
+            startsAtDate: eventStartDate,
+            endsAtDate: eventEndDate
           })
         });
 
+        selectedDateKey = eventStartDate;
         await refreshCalendarEvents();
         closeEventPopup();
       } catch (error) {
@@ -1704,8 +2259,6 @@
       renderSelectedDate();
     });
 
-    renderCalendar();
-    renderSelectedDate();
     refreshCalendarEvents().catch((error) => {
       selectedEvents.textContent = error.message;
       eventFormStatus.textContent = error.message;
@@ -1718,47 +2271,319 @@
   const saveAvailabilityButton = document.getElementById("save-availability");
   const calendarStatus = document.getElementById("calendar-connection-status");
   const availabilityDate = document.getElementById("availability-date");
+  const availabilityEndDate = document.getElementById("availability-end-date");
+  const availabilityCalendarGrid = document.getElementById("availability-calendar-grid");
+  const availabilityMonthLabel = document.getElementById("availability-month-label");
+  const previousAvailabilityMonthButton = document.getElementById("availability-previous-month");
+  const nextAvailabilityMonthButton = document.getElementById("availability-next-month");
+  const selectedAvailabilityDateLabel = document.getElementById("availability-selected-date");
+  const meetingEndTimeLabel = document.getElementById("meeting-end-time-label");
+  const meetingEndTimeInput = document.getElementById("meeting-end-time");
   const meetingApplicationStatus = document.getElementById("meeting-application-status");
   const linkedApplicationId = new URLSearchParams(window.location.search).get("applicationId");
 
-  if (connectCalendarButton && saveAvailabilityButton && calendarStatus && api?.getToken()) {
+  if (connectCalendarButton && saveAvailabilityButton && calendarStatus && availabilityDate && availabilityEndDate
+    && availabilityCalendarGrid && availabilityMonthLabel && previousAvailabilityMonthButton
+    && nextAvailabilityMonthButton && selectedAvailabilityDateLabel && meetingEndTimeLabel
+    && meetingEndTimeInput && api?.getToken()) {
     const meetingMode = Boolean(linkedApplicationId);
     let linkedApplication = null;
     let linkedMeeting = null;
     let linkedApplicationReady = false;
-    const today = new Date();
-    today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
-    availabilityDate.min = today.toISOString().slice(0, 10);
-    if (meetingMode) saveAvailabilityButton.disabled = true;
+    let meetingNormalizationMessage = "";
+    const isAvailabilityAllDayEvent = (event) =>
+      event.all_day === true || event.all_day === 1 || event.all_day === "1";
+    const availabilityEventStartDate = (event) => event.start_date || String(event.starts_at).slice(0, 10);
+    const availabilityEventEndDate = (event) => event.end_date || String(event.ends_at).slice(0, 10);
+    let availabilityCalendarEvents = [];
+    let availabilityEventsReady = false;
+    let availabilityEventsError = "";
+    let availabilitySelectionError = "";
+    const [todayYear, todayMonth, todayDay] = getManilaDateKey(new Date()).split("-").map(Number);
+    const today = new Date(todayYear, todayMonth - 1, todayDay);
+    const toAvailabilityDateKey = (date) => [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0")
+    ].join("-");
+    const todayKey = toAvailabilityDateKey(today);
+    availabilityDate.value = "";
+    availabilityEndDate.value = "";
+    let displayedAvailabilityMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+
+    const isUnavailableMeetingDate = (dateKey) =>
+      !isMeetingBusinessDay(dateKey)
+      || availabilityCalendarEvents.some((event) =>
+        isAvailabilityAllDayEvent(event)
+        && availabilityEventStartDate(event) <= dateKey
+        && dateKey <= availabilityEventEndDate(event)
+      );
+    const isUnavailableMeetingRange = (startKey, endKey) =>
+      getDateKeysInRange(startKey, endKey).find(isUnavailableMeetingDate) || "";
+    const hasScheduleConflict = (startsAt, endsAt, excludedId = null) =>
+      availabilityCalendarEvents.find((event) => {
+        if (String(event.id) === String(excludedId)) return false;
+        if (isAvailabilityAllDayEvent(event)) {
+          const lastOccupiedInstant = new Date(endsAt.getTime() - 1);
+          return availabilityEventStartDate(event) <= getManilaDateKey(lastOccupiedInstant)
+            && availabilityEventEndDate(event) >= getManilaDateKey(startsAt);
+        }
+        const eventStartsAt = new Date(event.starts_at);
+        const eventEndsAt = new Date(event.ends_at);
+        return startsAt < eventEndsAt && endsAt > eventStartsAt;
+      });
+    const updateAvailabilityTimeChoices = () => {
+      if (!availabilityEventsReady) return;
+      const startKey = availabilityDate.value;
+      const endKey = availabilityEndDate.value || startKey;
+      document.querySelectorAll(".timeslot input").forEach((checkbox) => {
+        checkbox.disabled = false;
+        checkbox.title = "";
+        if (!startKey || !endKey || isUnavailableMeetingRange(startKey, endKey)) {
+          checkbox.disabled = true;
+          checkbox.title = "Meetings and availability are Monday–Thursday only; all-day event dates are blocked.";
+          checkbox.checked = false;
+          return;
+        }
+
+        const [hour, minute] = checkbox.value.split(":").map(Number);
+        const startTime = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+        const unavailable = meetingMode && checkbox.checked
+          ? (() => {
+            const startsAt = createManilaDateTime(startKey, startTime);
+            const endsAt = meetingEndTimeInput.value
+              ? createManilaDateTime(endKey, meetingEndTimeInput.value)
+              : new Date(Number.NaN);
+            return !isValidMeetingPeriod(startsAt, endsAt)
+              || Boolean(hasScheduleConflict(startsAt, endsAt, linkedMeeting?.id));
+          })()
+          : getDateKeysInRange(startKey, endKey).some((dateKey) => {
+            const startsAt = createManilaDateTime(dateKey, startTime);
+            const endsAt = new Date(startsAt.getTime() + 60 * 60 * 1000);
+            return hasScheduleConflict(startsAt, endsAt, linkedMeeting?.id);
+          });
+        if (unavailable) {
+          checkbox.disabled = true;
+          checkbox.title = "This time overlaps another schedule.";
+          if (checkbox.checked) checkbox.checked = false;
+        }
+      });
+    };
+
+    const loadAvailabilityEvents = async () => {
+      availabilityEventsReady = false;
+      availabilityEventsError = "";
+      if (meetingMode) {
+        try {
+          const result = await api.request("/calendar/meetings/normalize-weekdays", { method: "POST" });
+          if (result.moved || result.unresolvedMeetings.length || result.calendarSyncWarnings.length) {
+            meetingNormalizationMessage = [
+              result.moved ? `${result.moved} future meeting(s) were moved to Monday–Thursday.` : "",
+              ...result.unresolvedMeetings.map(({ sponsor, reason }) => `${sponsor}: ${reason}`),
+              ...result.calendarSyncWarnings
+            ].filter(Boolean).join(" ");
+            meetingApplicationStatus.hidden = false;
+            meetingApplicationStatus.textContent = meetingNormalizationMessage;
+          }
+        } catch (error) {
+          meetingNormalizationMessage = `Could not automatically move existing meetings: ${error.message}`;
+          meetingApplicationStatus.hidden = false;
+          meetingApplicationStatus.textContent = meetingNormalizationMessage;
+        }
+      }
+      let events;
+      try {
+        ({ events } = await api.request("/calendar/events"));
+      } catch (error) {
+        availabilityEventsError = error.message;
+        throw error;
+      }
+      availabilityCalendarEvents = events;
+      availabilityEventsReady = true;
+      updateAvailabilityTimeChoices();
+      renderAvailabilityCalendar();
+      saveAvailabilityButton.disabled = meetingMode ? !linkedApplicationReady : false;
+      return true;
+    };
+
+    const renderAvailabilityCalendar = () => {
+      const year = displayedAvailabilityMonth.getFullYear();
+      const month = displayedAvailabilityMonth.getMonth();
+      const firstWeekday = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      availabilityMonthLabel.textContent = displayedAvailabilityMonth.toLocaleDateString(undefined, {
+        month: "long",
+        year: "numeric"
+      });
+      previousAvailabilityMonthButton.disabled = new Date(year, month, 1)
+        <= new Date(today.getFullYear(), today.getMonth(), 1);
+      availabilityCalendarGrid.replaceChildren();
+
+      for (let cellIndex = 0; cellIndex < firstWeekday; cellIndex += 1) {
+        const emptyCell = document.createElement("span");
+        emptyCell.setAttribute("aria-hidden", "true");
+        availabilityCalendarGrid.append(emptyCell);
+      }
+
+      for (let day = 1; day <= daysInMonth; day += 1) {
+        const date = new Date(year, month, day);
+        const dateKey = toAvailabilityDateKey(date);
+        const dayButton = document.createElement("button");
+        dayButton.type = "button";
+        dayButton.className = "availability-calendar-day";
+        dayButton.textContent = String(day);
+        dayButton.setAttribute("aria-label", date.toLocaleDateString(undefined, {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          year: "numeric"
+        }));
+        const isRangeSelected = availabilityDate.value && availabilityEndDate.value
+          && dateKey >= availabilityDate.value && dateKey <= availabilityEndDate.value;
+        dayButton.setAttribute("aria-pressed", String(dateKey === availabilityDate.value || dateKey === availabilityEndDate.value));
+        const unavailable = isUnavailableMeetingDate(dateKey);
+        dayButton.disabled = dateKey < todayKey || unavailable;
+        if (unavailable) {
+          dayButton.classList.add("availability-date-blocked");
+          dayButton.title = isMeetingBusinessDay(dateKey)
+            ? "An all-day event occupies this date."
+            : "The office is closed Friday through Sunday.";
+        }
+        if (dateKey === todayKey) dayButton.setAttribute("aria-current", "date");
+        if (dateKey === availabilityDate.value) dayButton.classList.add("availability-range-start");
+        if (dateKey === availabilityEndDate.value) dayButton.classList.add("availability-range-end");
+        if (isRangeSelected) dayButton.classList.add("availability-range-selected");
+        dayButton.addEventListener("click", () => {
+          let nextStart = availabilityDate.value;
+          let nextEnd = availabilityEndDate.value;
+          if (!nextStart || nextEnd) {
+            nextStart = dateKey;
+            nextEnd = "";
+          } else if (dateKey < nextStart) {
+            nextEnd = nextStart;
+            nextStart = dateKey;
+          } else {
+            nextEnd = dateKey;
+          }
+          const blockedDate = nextEnd ? isUnavailableMeetingRange(nextStart, nextEnd) : "";
+          if (blockedDate) {
+            availabilitySelectionError = isMeetingBusinessDay(blockedDate)
+              ? `Cannot select this range: an all-day event occupies ${blockedDate}.`
+              : `Cannot select this range: the office is closed on ${blockedDate}.`;
+            calendarStatus.textContent = availabilitySelectionError;
+          } else {
+            availabilitySelectionError = "";
+            availabilityDate.value = nextStart;
+            availabilityEndDate.value = nextEnd;
+            calendarStatus.textContent = "";
+          }
+          updateAvailabilityTimeChoices();
+          renderAvailabilityCalendar();
+        });
+        availabilityCalendarGrid.append(dayButton);
+      }
+
+      const trailingCells = (7 - ((firstWeekday + daysInMonth) % 7)) % 7;
+      for (let cellIndex = 0; cellIndex < trailingCells; cellIndex += 1) {
+        const emptyCell = document.createElement("span");
+        emptyCell.setAttribute("aria-hidden", "true");
+        availabilityCalendarGrid.append(emptyCell);
+      }
+
+      if (availabilityDate.value && availabilityEndDate.value) {
+        const startLabel = new Date(`${availabilityDate.value}T00:00:00`).toLocaleDateString(undefined, {
+          month: "long",
+          day: "numeric",
+          year: "numeric"
+        });
+        const endLabel = new Date(`${availabilityEndDate.value}T00:00:00`).toLocaleDateString(undefined, {
+          month: "long",
+          day: "numeric",
+          year: "numeric"
+        });
+        selectedAvailabilityDateLabel.textContent = availabilitySelectionError
+          || `Selected: ${startLabel} – ${endLabel}`;
+      } else if (availabilityDate.value) {
+        selectedAvailabilityDateLabel.textContent = availabilitySelectionError
+          || `Start: ${new Date(`${availabilityDate.value}T00:00:00`).toLocaleDateString(undefined, {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          year: "numeric"
+        })}. Choose an end date.`;
+      } else {
+        selectedAvailabilityDateLabel.textContent = availabilitySelectionError
+          || "Select Monday–Thursday dates; days containing all-day events are blocked.";
+      }
+    };
+
+    previousAvailabilityMonthButton.addEventListener("click", () => {
+      displayedAvailabilityMonth = new Date(
+        displayedAvailabilityMonth.getFullYear(),
+        displayedAvailabilityMonth.getMonth() - 1,
+        1
+      );
+      renderAvailabilityCalendar();
+    });
+    nextAvailabilityMonthButton.addEventListener("click", () => {
+      displayedAvailabilityMonth = new Date(
+        displayedAvailabilityMonth.getFullYear(),
+        displayedAvailabilityMonth.getMonth() + 1,
+        1
+      );
+      renderAvailabilityCalendar();
+    });
+    renderAvailabilityCalendar();
+    saveAvailabilityButton.disabled = true;
+    const availabilityEventsPromise = loadAvailabilityEvents().catch((error) => {
+      availabilityEventsError = error.message;
+      calendarStatus.dataset.state = "error";
+      calendarStatus.textContent = `Could not load existing schedules. Scheduling is disabled until conflicts can be checked: ${error.message}`;
+      saveAvailabilityButton.disabled = true;
+      return false;
+    });
 
     const setMeetingMode = () => {
       if (!meetingMode) return;
       document.getElementById("date-title").textContent = linkedMeeting ? "Reschedule Date" : "Meeting Date";
-      document.getElementById("time-title").textContent = linkedMeeting ? "Reschedule Time" : "Meeting Time";
+      document.getElementById("time-title").textContent = linkedMeeting ? "Reschedule Start Time" : "Meeting Start Time";
+      meetingEndTimeLabel.hidden = false;
       saveAvailabilityButton.textContent = linkedMeeting ? "Update Meeting Schedule" : "Schedule Meeting";
       meetingApplicationStatus.hidden = false;
       meetingApplicationStatus.textContent = linkedApplication
         ? `${linkedMeeting ? "Edit the meeting schedule for" : "Scheduling a meeting with"} ${linkedApplication.company_name || linkedApplication.representative_name || linkedApplication.sponsor_email}.`
         : "Loading approved sponsor...";
+      if (meetingNormalizationMessage) {
+        meetingApplicationStatus.textContent += ` ${meetingNormalizationMessage}`;
+      }
     };
 
     const loadLinkedMeeting = async () => {
+      if (!await availabilityEventsPromise) {
+        throw new Error("Existing schedules could not be loaded.");
+      }
       const { application } = await api.request(`/applications/${encodeURIComponent(linkedApplicationId)}`);
       if (application.status !== "approved") {
         throw new Error("Only approved sponsor applications can be scheduled.");
       }
       linkedApplication = application;
 
-      const { events } = await api.request("/calendar/events");
-      linkedMeeting = events.find((event) => String(event.application_id) === String(linkedApplicationId)) || null;
+      linkedMeeting = availabilityCalendarEvents.find((event) =>
+        String(event.application_id) === String(linkedApplicationId)
+      ) || null;
       if (linkedMeeting) {
         const meetingStart = new Date(linkedMeeting.starts_at);
-        const year = meetingStart.getFullYear();
-        const month = String(meetingStart.getMonth() + 1).padStart(2, "0");
-        const day = String(meetingStart.getDate()).padStart(2, "0");
-        availabilityDate.value = `${year}-${month}-${day}`;
+        const startDateKey = getManilaDateKey(meetingStart);
+        const occupiedDates = getMeetingOccupiedDates(meetingStart, new Date(linkedMeeting.ends_at));
+        availabilityDate.value = startDateKey;
+        availabilityEndDate.value = occupiedDates[occupiedDates.length - 1] || startDateKey;
+        const [year, month] = startDateKey.split("-").map(Number);
+        displayedAvailabilityMonth = new Date(year, month - 1, 1);
+        renderAvailabilityCalendar();
         document.querySelector(".location input").value = linkedMeeting.location || "";
-        const timeValue = `${String(meetingStart.getHours()).padStart(2, "0")}:${String(meetingStart.getMinutes()).padStart(2, "0")}`;
+        const timeValue = getManilaTimeKey(meetingStart);
+        const meetingEnd = new Date(linkedMeeting.ends_at);
+        meetingEndTimeInput.value = getManilaTimeKey(meetingEnd);
         let timeCheckbox = document.querySelector(`.timeslot input[value="${timeValue}"]`);
         if (!timeCheckbox) {
           const label = document.createElement("label");
@@ -1771,7 +2596,8 @@
         timeCheckbox.checked = true;
       }
       linkedApplicationReady = true;
-      saveAvailabilityButton.disabled = false;
+      saveAvailabilityButton.disabled = !availabilityEventsReady;
+      updateAvailabilityTimeChoices();
       setMeetingMode();
     };
 
@@ -1782,34 +2608,49 @@
         document.querySelectorAll(".timeslot input").forEach((other) => {
           if (other !== checkbox) other.checked = false;
         });
+        const [hour, minute] = checkbox.value.split(":").map(Number);
+        const suggestedEnd = new Date(2000, 0, 1, hour + 1, minute);
+        meetingEndTimeInput.value = `${String(suggestedEnd.getHours()).padStart(2, "0")}:${String(suggestedEnd.getMinutes()).padStart(2, "0")}`;
+        updateAvailabilityTimeChoices();
       });
+      meetingEndTimeInput.addEventListener("change", updateAvailabilityTimeChoices);
       loadLinkedMeeting().catch((error) => {
         meetingApplicationStatus.hidden = false;
         meetingApplicationStatus.textContent = error.message;
         saveAvailabilityButton.disabled = true;
       });
+    } else {
+      document.querySelector(".timeslot").addEventListener("change", updateAvailabilityTimeChoices);
     }
 
     const loadCalendarStatus = async () => {
       const { configured, connected } = await api.request("/calendar/status");
+      if (availabilityEventsError) {
+        calendarStatus.dataset.state = "error";
+        calendarStatus.textContent = `Could not load existing schedules. Scheduling is disabled until conflicts can be checked: ${availabilityEventsError}`;
+      }
 
       if (!configured) {
-        calendarStatus.textContent = "Google Calendar is not configured. Add the Google OAuth settings to backend/.env.";
+        if (!availabilityEventsError) {
+          calendarStatus.textContent = "Google Calendar is not configured. Add the Google OAuth settings to backend/.env.";
+        }
         connectCalendarButton.disabled = true;
-        saveAvailabilityButton.disabled = meetingMode ? !linkedApplicationReady : false;
+        saveAvailabilityButton.disabled = !availabilityEventsReady || (meetingMode && !linkedApplicationReady);
         return;
       }
 
       connectCalendarButton.disabled = false;
       connectCalendarButton.textContent = connected ? "Reconnect Google Calendar" : "Connect Google Calendar";
-      saveAvailabilityButton.disabled = meetingMode ? !linkedApplicationReady : false;
-      calendarStatus.textContent = meetingMode
-        ? (connected
-          ? "Google Calendar is connected. Schedule or update this sponsor meeting."
-          : "Connect Google Calendar to add this meeting to your calendar, or schedule it in the platform.")
-        : (connected
-          ? "Choose a location, date, and time slots to publish availability. Slots are saved in the platform."
-          : "Choose a location, date, and time slots to publish availability. Google Calendar connection is optional.");
+      saveAvailabilityButton.disabled = !availabilityEventsReady || (meetingMode && !linkedApplicationReady);
+      if (!availabilityEventsError) {
+        calendarStatus.textContent = meetingMode
+          ? (connected
+            ? "Google Calendar is connected. Select a date range, start time, and end time."
+            : "Connect Google Calendar to sync this meeting, or schedule it in the platform.")
+          : (connected
+            ? "Choose a location, date range, and times. A one-hour slot will be published for each selected time on each day."
+            : "Choose a location, date range, and times. A one-hour slot will be published for each selected time on each day. Google Calendar is optional.");
+      }
     };
 
     connectCalendarButton.addEventListener("click", async () => {
@@ -1828,11 +2669,19 @@
     saveAvailabilityButton.addEventListener("click", async () => {
       calendarStatus.removeAttribute("data-state");
       const selectedDate = availabilityDate.value;
+      const selectedEndDate = availabilityEndDate.value;
       const selectedTimes = [...document.querySelectorAll(".timeslot input:checked")];
 
-      if (!selectedDate) {
-        calendarStatus.textContent = "Choose a meeting date first.";
-        availabilityDate.focus();
+      if (!selectedDate || !selectedEndDate) {
+        calendarStatus.textContent = "Choose a start date and end date from the calendar.";
+        availabilityCalendarGrid.querySelector("button:not(:disabled)")?.focus();
+        return;
+      }
+
+      if (!availabilityEventsReady) {
+        calendarStatus.textContent = "Existing schedules are unavailable. Refresh the page before scheduling.";
+        calendarStatus.dataset.state = "error";
+        saveAvailabilityButton.disabled = true;
         return;
       }
 
@@ -1854,37 +2703,77 @@
         return;
       }
 
-      const [year, month, day] = selectedDate.split("-").map(Number);
       const location = document.querySelector(".location input")?.value.trim() || "";
       const now = new Date();
-      const slots = selectedTimes.map((checkbox) => {
-        const [hour, minute] = checkbox.value.split(":").map(Number);
-        const startsAt = new Date(year, month - 1, day, hour, minute);
-        return { startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000) };
-      });
+      const slots = [];
+      for (const dateKey of getDateKeysInRange(selectedDate, selectedEndDate)) {
+        selectedTimes.forEach((checkbox) => {
+          const [hour, minute] = checkbox.value.split(":").map(Number);
+          const startsAt = createManilaDateTime(dateKey, `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`);
+          slots.push({ startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000) });
+        });
+      }
 
       if (slots.some((slot) => slot.startsAt <= now)) {
         calendarStatus.textContent = "Selected meeting times must be in the future.";
         return;
       }
+      if (slots.some((slot) => hasScheduleConflict(slot.startsAt, slot.endsAt, linkedMeeting?.id))) {
+        calendarStatus.textContent = "One or more selected times overlap another schedule. Choose another day or time.";
+        calendarStatus.dataset.state = "error";
+        return;
+      }
 
-      saveAvailabilityButton.disabled = true;
       if (meetingMode) {
+        const [hour, minute] = selectedTimes[0].value.split(":").map(Number);
+        const meetingStart = createManilaDateTime(
+          selectedDate,
+          `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
+        );
+        const meetingEnd = meetingEndTimeInput.value
+          ? createManilaDateTime(selectedEndDate, meetingEndTimeInput.value)
+          : new Date(Number.NaN);
+        if (!meetingEndTimeInput.value || Number.isNaN(meetingEnd.getTime())
+          || meetingStart <= now || meetingEnd <= meetingStart) {
+          calendarStatus.textContent = meetingStart <= now
+            ? "The meeting start time must be in the future."
+            : "Choose an end time after the meeting start.";
+          return;
+        }
+        if (!isValidMeetingPeriod(meetingStart, meetingEnd)) {
+          calendarStatus.textContent = "Meetings must take place Monday–Thursday and finish by 6:00 PM Manila time.";
+          meetingEndTimeInput.focus();
+          return;
+        }
+        if (hasScheduleConflict(meetingStart, meetingEnd, linkedMeeting?.id)) {
+          calendarStatus.textContent = "This meeting overlaps another scheduled event. Choose another day or time.";
+          calendarStatus.dataset.state = "error";
+          return;
+        }
+
+        saveAvailabilityButton.disabled = true;
         try {
-          const slot = slots[0];
           const result = await api.request(linkedMeeting
             ? `/calendar/meetings/${linkedMeeting.id}`
             : "/calendar/meetings", {
             method: linkedMeeting ? "PUT" : "POST",
             body: JSON.stringify({
               applicationId: linkedApplicationId,
-              startsAt: slot.startsAt.toISOString(),
-              endsAt: slot.endsAt.toISOString(),
+              startsAt: meetingStart.toISOString(),
+              endsAt: meetingEnd.toISOString(),
               location,
               description: linkedMeeting?.description || ""
             })
           });
-          linkedMeeting = { ...(linkedMeeting || {}), starts_at: slot.startsAt, ends_at: slot.endsAt, location };
+          linkedMeeting = {
+            ...(linkedMeeting || {}),
+            id: result.event.id,
+            application_id: linkedApplicationId,
+            starts_at: meetingStart,
+            ends_at: meetingEnd,
+            location
+          };
+          await loadAvailabilityEvents();
           saveAvailabilityButton.textContent = "Update Meeting Schedule";
           const sponsorName = linkedApplication.company_name || linkedApplication.representative_name || linkedApplication.sponsor_email;
           meetingApplicationStatus.textContent = result.calendarSyncWarning
@@ -1900,10 +2789,16 @@
           meetingApplicationStatus.dataset.state = "error";
           return;
         } finally {
-          saveAvailabilityButton.disabled = false;
+          saveAvailabilityButton.disabled = !availabilityEventsReady || !linkedApplicationReady;
         }
       }
 
+      if (!meetingMode && slots.some((slot) => !isValidMeetingPeriod(slot.startsAt, slot.endsAt))) {
+        calendarStatus.textContent = "Availability must be scheduled Monday–Thursday and finish by 6:00 PM Manila time.";
+        return;
+      }
+
+      saveAvailabilityButton.disabled = true;
       let created = 0;
 
       for (const slot of slots) {
@@ -1933,13 +2828,21 @@
         });
       }
 
-      saveAvailabilityButton.disabled = false;
+      if (created > 0) {
+        try {
+          await loadAvailabilityEvents();
+        } catch (error) {
+          calendarStatus.textContent = `${created} slot(s) were added, but the calendar could not be refreshed: ${error.message}`;
+          calendarStatus.dataset.state = "error";
+        }
+      }
+      saveAvailabilityButton.disabled = !availabilityEventsReady;
     });
 
     loadCalendarStatus().catch((error) => {
       calendarStatus.textContent = error.message;
       connectCalendarButton.disabled = true;
-      saveAvailabilityButton.disabled = meetingMode && !linkedApplicationReady;
+      saveAvailabilityButton.disabled = !availabilityEventsReady || (meetingMode && !linkedApplicationReady);
     });
   }
 

@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS sponsorship_applications (
   budget_outline_mime_type VARCHAR(100) NULL,
   budget_outline_data MEDIUMBLOB NULL,
   status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+  archived_at DATETIME NULL,
+  archive_reason ENUM('pending_timeout', 'resolved_timeout') NULL,
   google_form_sync_status ENUM('not_configured', 'synced', 'failed') NOT NULL DEFAULT 'not_configured',
   google_form_response_id VARCHAR(255) NULL,
   google_form_sync_error VARCHAR(500) NULL,
@@ -70,6 +72,7 @@ CREATE TABLE IF NOT EXISTS sponsorship_applications (
   KEY idx_applications_sponsor (sponsor_id),
   KEY idx_applications_status (status),
   KEY idx_applications_submitted_at (submitted_at),
+  KEY idx_applications_archived (archived_at),
   CONSTRAINT fk_applications_sponsor FOREIGN KEY (sponsor_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
