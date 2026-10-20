@@ -154,7 +154,8 @@ body{
   
 }
 
-.log-out{
+.log-out,
+.drawer-select [data-logout] {
   color: rgb(154, 26, 26);
 }
 .search input{  top: 20%;
@@ -1896,6 +1897,7 @@ table .date {
   width: 150px;
   height: 50px;
   border: 1px solid #093349;
+  border-radius: 20px;
   background-color: antiquewhite;
   box-shadow: 0 0 3px 0 #093349;
   color:#062332;
@@ -2153,9 +2155,12 @@ table .date {
   box-sizing: border-box;
 }
 
-.location input {
+.location span {
   width: 100%;
   height: 45px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid #062230;
   border-radius: 10px;
   font-size: 16px;
@@ -2282,6 +2287,52 @@ table .date {
   background-color: #093349;
   color: antiquewhite;
   transform: scale(1.05);
+}
+
+#availability-published-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid #c89b62;
+  border-radius: 8px;
+  color: #062332;
+  background: antiquewhite;
+  box-shadow: 0 8px 28px #06233255;
+}
+
+#availability-published-dialog::backdrop {
+  background: #06233288;
+}
+
+.availability-published-content {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding: 24px;
+  text-align: center;
+}
+
+.availability-published-content p {
+  margin: 0;
+  font-size: 18px;
+}
+
+.availability-published-content button {
+  min-width: 100px;
+  padding: 10px 20px;
+  border: 1px solid #093349;
+  border-radius: 20px;
+  color: #062332;
+  background-color: antiquewhite;
+  box-shadow: 0 0 3px 0 #093349;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.availability-published-content button:hover {
+  background-color: #093349;
+  color: antiquewhite;
+  box-shadow: 0 0 3px 2px #062332;
 }
 
 @media (max-width: 900px) {

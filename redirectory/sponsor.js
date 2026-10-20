@@ -173,7 +173,7 @@
         if (previousImageUrl?.startsWith("blob:")) URL.revokeObjectURL(previousImageUrl);
         applyStoredAvatar();
         const status = document.getElementById("avatar-status");
-        if (status) status.textContent = "Company logo uploaded.";
+        if (status) status.textContent = "";
       } catch (error) {
         const status = document.getElementById("avatar-status");
         if (status) status.textContent = error.message;
@@ -182,64 +182,137 @@
     });
   }
 
-  const sponsorScheduleApplication = document.getElementById("sponsor-schedule-application");
+  const sponsorApprovedApplications = document.getElementById("sponsor-approved-applications");
   const sponsorAvailabilityList = document.getElementById("sponsor-availability-list");
   const sponsorScheduleStatus = document.getElementById("sponsor-schedule-status");
+  const sponsorMeetingConfirmationDialog = document.getElementById("sponsor-meeting-confirmation-dialog");
+  const sponsorMeetingConfirmationMessage = document.getElementById("sponsor-meeting-confirmation-message");
   const requestedScheduleApplicationId = new URLSearchParams(window.location.search).get("applicationId");
-  if (sponsorScheduleApplication && sponsorAvailabilityList && sponsorScheduleStatus) {
+  const sponsorMeetingLocation = "City Agriculture Office -Pagadian";
+  if (sponsorApprovedApplications && sponsorAvailabilityList && sponsorScheduleStatus) {
     let availableSlots = [];
+    let selectedScheduleApplicationId = "";
+    let selectedAvailabilityId = "";
+    let selectedDateKey = "";
+    let displayedMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const renderSponsorAvailability = () => {
       sponsorAvailabilityList.replaceChildren();
-      const selectedApplicationId = sponsorScheduleApplication.value;
       const selectedSlots = availableSlots.filter((slot) =>
-        String(slot.application_id) === String(selectedApplicationId)
+        !selectedScheduleApplicationId
+        || String(slot.application_id) === String(selectedScheduleApplicationId)
       );
-      if (!selectedApplicationId) {
-        sponsorScheduleStatus.textContent = "Choose an approved application to see its meeting availability.";
-        return;
-      }
       if (!selectedSlots.length) {
         sponsorScheduleStatus.textContent = "There are no open meeting times right now. Please check again later.";
         return;
       }
-      sponsorScheduleStatus.textContent = "Choose one of the open times below. The organizer set the location.";
+      sponsorScheduleStatus.textContent = "Choose an available date, then select one meeting time.";
 
-      const groups = new Map();
+      const getDateKey = (date) =>
+        `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      const slotsByDate = new Map();
       selectedSlots.forEach((slot) => {
-        const start = new Date(slot.starts_at);
-        const dateKey = `${start.getFullYear()}-${start.getMonth()}-${start.getDate()}`;
-        if (!groups.has(dateKey)) {
-          const group = document.createElement("section");
-          group.className = "sponsor-availability-day";
-          const heading = document.createElement("h3");
-          heading.textContent = start.toLocaleDateString(undefined, {
-            weekday: "long",
-            month: "long",
-            day: "numeric",
-            year: "numeric"
-          });
-          const slots = document.createElement("div");
-          slots.className = "sponsor-availability-day-slots";
-          group.append(heading, slots);
-          groups.set(dateKey, slots);
-          sponsorAvailabilityList.append(group);
-        }
+        const dateKey = getDateKey(new Date(slot.starts_at));
+        if (!slotsByDate.has(dateKey)) slotsByDate.set(dateKey, []);
+        slotsByDate.get(dateKey).push(slot);
+      });
+      if (!slotsByDate.has(selectedDateKey)) {
+        selectedDateKey = "";
+        selectedAvailabilityId = "";
+      }
 
-        const card = document.createElement("article");
-        card.className = "sponsor-availability-slot";
-        const time = document.createElement("time");
-        time.dateTime = start.toISOString();
-        time.textContent = `${start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}–${new Date(slot.ends_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+      const calendar = document.createElement("section");
+      calendar.className = "sponsor-availability-calendar";
+      const toolbar = document.createElement("div");
+      toolbar.className = "sponsor-calendar-toolbar";
+      const previousMonth = document.createElement("button");
+      previousMonth.type = "button";
+      previousMonth.dataset.monthOffset = "-1";
+      previousMonth.setAttribute("aria-label", "Previous month");
+      previousMonth.textContent = "<";
+      const monthLabel = document.createElement("h3");
+      monthLabel.textContent = displayedMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+      const nextMonth = document.createElement("button");
+      nextMonth.type = "button";
+      nextMonth.dataset.monthOffset = "1";
+      nextMonth.setAttribute("aria-label", "Next month");
+      nextMonth.textContent = ">";
+      toolbar.append(previousMonth, monthLabel, nextMonth);
+      const weekdays = document.createElement("div");
+      weekdays.className = "sponsor-calendar-weekdays";
+      ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach((day) => {
+        const weekday = document.createElement("span");
+        weekday.textContent = day;
+        weekdays.append(weekday);
+      });
+      const calendarGrid = document.createElement("div");
+      calendarGrid.className = "sponsor-calendar-grid";
+      for (let blank = 0; blank < displayedMonth.getDay(); blank += 1) {
+        calendarGrid.append(document.createElement("span"));
+      }
+      const daysInMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() + 1, 0).getDate();
+      for (let day = 1; day <= daysInMonth; day += 1) {
+        const date = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth(), day);
+        const dateKey = getDateKey(date);
+        const dayButton = document.createElement("button");
+        dayButton.type = "button";
+        dayButton.className = "sponsor-calendar-day";
+        dayButton.textContent = String(day);
+        dayButton.dataset.dateKey = dateKey;
+        dayButton.disabled = !slotsByDate.has(dateKey);
+        dayButton.setAttribute("aria-pressed", String(dateKey === selectedDateKey));
+        if (slotsByDate.has(dateKey)) dayButton.classList.add("has-availability");
+        calendarGrid.append(dayButton);
+      }
+      calendar.append(toolbar, weekdays, calendarGrid);
+      sponsorAvailabilityList.append(calendar);
+
+      const timePanel = document.createElement("section");
+      timePanel.className = "sponsor-availability-times";
+      const timeHeading = document.createElement("h3");
+      const selectedDate = new Date(`${selectedDateKey}T00:00:00`);
+      timeHeading.textContent = selectedDateKey && slotsByDate.has(selectedDateKey)
+        ? selectedDate.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })
+        : "Available times";
+      timePanel.append(timeHeading);
+      const dailySlots = slotsByDate.get(selectedDateKey) || [];
+      if (dailySlots.length) {
+        const timeOptions = document.createElement("div");
+        timeOptions.className = "sponsor-availability-time-options";
+        timeOptions.setAttribute("role", "radiogroup");
+        timeOptions.setAttribute("aria-label", "Choose one meeting time");
+        dailySlots.forEach((slot) => {
+          const label = document.createElement("label");
+          label.className = "sponsor-availability-time-option";
+          const radio = document.createElement("input");
+          radio.type = "radio";
+          radio.name = "sponsor-meeting-time";
+          radio.value = slot.id;
+          radio.dataset.availabilityId = slot.id;
+          radio.checked = String(slot.id) === selectedAvailabilityId;
+          const time = document.createElement("time");
+          const start = new Date(slot.starts_at);
+          time.dateTime = start.toISOString();
+          time.textContent = `${start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}–${new Date(slot.ends_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+          label.append(radio, time);
+          timeOptions.append(label);
+        });
+        timePanel.append(timeOptions);
         const location = document.createElement("p");
-        location.textContent = slot.location ? `Location: ${slot.location}` : "Location to be confirmed by the organizer.";
+        location.className = "sponsor-availability-location";
+        location.textContent = `Location: ${sponsorMeetingLocation}`;
+        timePanel.append(location);
         const bookButton = document.createElement("button");
         bookButton.type = "button";
-        bookButton.dataset.availabilityId = slot.id;
-        bookButton.textContent = "Confirm this time";
-        bookButton.disabled = !sponsorScheduleApplication.value;
-        card.append(time, location, bookButton);
-        groups.get(dateKey).append(card);
-      });
+        bookButton.dataset.availabilityId = selectedAvailabilityId;
+        bookButton.textContent = "Confirm selected time";
+        bookButton.disabled = !selectedAvailabilityId;
+        timePanel.append(bookButton);
+      } else {
+        const prompt = document.createElement("p");
+        prompt.textContent = "Select a highlighted date to view its available times.";
+        timePanel.append(prompt);
+      }
+      sponsorAvailabilityList.append(timePanel);
     };
 
     const loadSponsorAvailability = async () => {
@@ -248,25 +321,15 @@
       try {
         if (!await sessionReady) return;
         const { applications, availability } = await api.request("/calendar/availability");
-        sponsorScheduleApplication.replaceChildren();
-        const placeholder = document.createElement("option");
-        placeholder.value = "";
-        placeholder.textContent = applications.length
-          ? "Choose an approved application"
-          : "No approved application yet";
-        sponsorScheduleApplication.append(placeholder);
-        applications.forEach((application) => {
-          const option = document.createElement("option");
-          option.value = application.id;
-          option.textContent = `${application.company_name} — ${application.category}`;
-          sponsorScheduleApplication.append(option);
-        });
         const requestedApplication = applications.find((application) =>
           String(application.id) === String(requestedScheduleApplicationId)
         );
-        if (requestedApplication) {
-          sponsorScheduleApplication.value = String(requestedApplication.id);
-        }
+        selectedScheduleApplicationId = requestedApplication ? String(requestedApplication.id) : "";
+        sponsorApprovedApplications.textContent = applications.length
+          ? (requestedApplication
+            ? `${requestedApplication.company_name} — ${requestedApplication.category}`
+            : applications.map((application) => `${application.company_name} — ${application.category}`).join(" | "))
+          : "No approved application yet";
         availableSlots = availability;
         if (!applications.length) {
           sponsorScheduleStatus.textContent = "Only approved applications can book a meeting. Your applications will appear here when approved.";
@@ -278,17 +341,29 @@
       }
     };
 
-    sponsorScheduleApplication.addEventListener("change", renderSponsorAvailability);
     sponsorAvailabilityList.addEventListener("click", async (event) => {
+      const monthButton = event.target.closest("button[data-month-offset]");
+      if (monthButton) {
+        displayedMonth.setMonth(displayedMonth.getMonth() + Number(monthButton.dataset.monthOffset));
+        renderSponsorAvailability();
+        return;
+      }
+      const dateButton = event.target.closest("button[data-date-key]");
+      if (dateButton && !dateButton.disabled) {
+        selectedDateKey = dateButton.dataset.dateKey;
+        selectedAvailabilityId = "";
+        renderSponsorAvailability();
+        return;
+      }
       const button = event.target.closest("button[data-availability-id]");
-      if (!button || !sponsorScheduleApplication.value) return;
+      if (!button || button.disabled) return;
 
       const slot = availableSlots.find((candidate) =>
         String(candidate.id) === String(button.dataset.availabilityId)
       );
       if (!slot) return;
       const meetingTime = new Date(slot.starts_at).toLocaleString();
-      if (!window.confirm(`Confirm your meeting for ${meetingTime}${slot.location ? ` at ${slot.location}` : ""}?`)) {
+      if (!window.confirm(`Confirm your meeting for ${meetingTime} at ${sponsorMeetingLocation}?`)) {
         return;
       }
 
@@ -297,11 +372,26 @@
       try {
         const result = await api.request(`/calendar/availability/${encodeURIComponent(button.dataset.availabilityId)}/book`, {
           method: "POST",
-          body: JSON.stringify({ applicationId: sponsorScheduleApplication.value })
+          body: JSON.stringify({ applicationId: slot.application_id })
         });
-        const confirmation = `${result.message} ${new Date(result.event.startsAt).toLocaleString()}${result.event.location ? ` at ${result.event.location}` : ""}.${result.calendarSyncWarning ? ` ${result.calendarSyncWarning}` : ""}`;
+        const bookedMeetingTime = new Date(result.event.startsAt).toLocaleString(undefined, {
+          weekday: "long",
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit"
+        });
+        selectedAvailabilityId = "";
         await loadSponsorAvailability();
-        sponsorScheduleStatus.textContent = confirmation;
+        if (sponsorMeetingConfirmationDialog && sponsorMeetingConfirmationMessage) {
+          sponsorMeetingConfirmationMessage.textContent =
+            `You're all set! You have scheduled a meeting for ${bookedMeetingTime}.`;
+          sponsorMeetingConfirmationDialog.showModal();
+        } else {
+          sponsorScheduleStatus.textContent =
+            `You're all set! You have scheduled a meeting for ${bookedMeetingTime}.`;
+        }
       } catch (error) {
         sponsorScheduleStatus.textContent = error.message;
         button.disabled = false;
@@ -310,7 +400,16 @@
         }
       }
     });
-
+    sponsorAvailabilityList.addEventListener("change", (event) => {
+      const radio = event.target.closest("input[name='sponsor-meeting-time']");
+      if (!radio) return;
+      selectedAvailabilityId = radio.value;
+      const confirmButton = sponsorAvailabilityList.querySelector("button[data-availability-id]");
+      if (confirmButton) {
+        confirmButton.dataset.availabilityId = selectedAvailabilityId;
+        confirmButton.disabled = false;
+      }
+    });
     loadSponsorAvailability();
   }
 
@@ -319,27 +418,63 @@
     loadApiProfile().catch((error) => alert(error.message));
   }
 
+  const meetingList = document.getElementById("meeting-list");
+  const meetingStatus = document.getElementById("meeting-status");
+  if (meetingList && meetingStatus) {
+    const loadSponsorMeetings = async () => {
+      meetingStatus.textContent = "Loading meetings...";
+      try {
+        if (!await sessionReady) return;
+        const { meetings } = await api.request("/calendar/meetings");
+        meetingList.replaceChildren();
+        if (!meetings.length) {
+          meetingStatus.textContent = "No meetings scheduled.";
+          return;
+        }
+        meetingStatus.textContent = "";
+        meetings.forEach((meeting) => {
+          const sponsorName = meeting.sponsor_name || "Sponsor";
+          const row = document.createElement("tr");
+          const meetingId = document.createElement("td");
+          const compactSponsorName = sponsorName.replace(/\s/g, "");
+          const applicationId = String(meeting.application_id).padStart(3, "0");
+          meetingId.textContent = `#${compactSponsorName}${applicationId}`;
+          const meetingDate = document.createElement("td");
+          meetingDate.textContent = new Date(meeting.starts_at).toLocaleDateString(undefined, {
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric"
+          });
+          const meetingTime = document.createElement("td");
+          meetingTime.textContent = `${new Date(meeting.starts_at).toLocaleTimeString(undefined, {
+            hour: "numeric",
+            minute: "2-digit"
+          })}–${new Date(meeting.ends_at).toLocaleTimeString(undefined, {
+            hour: "numeric",
+            minute: "2-digit"
+          })}`;
+          row.append(meetingId, meetingDate, meetingTime);
+          meetingList.append(row);
+        });
+      } catch (error) {
+        meetingStatus.textContent = `Could not load meetings: ${error.message}`;
+      }
+    };
+    loadSponsorMeetings();
+  }
+
   const applicationHistoryRows = document.getElementById("application-history-rows");
   const applicationHistoryStatus = document.getElementById("application-history-status");
   const applicationHistoryDialog = document.getElementById("application-history-dialog");
   const applicationHistoryDetails = document.getElementById("application-history-details");
   const applicationReportForm = document.getElementById("application-report-form");
-  const applicationDecisionHistory = document.getElementById("application-decision-history");
   const applicationHistoryClose = document.getElementById("application-history-close");
   const applicationHistoryExport = document.getElementById("application-history-export");
-  const applicationFilePreviewDialog = document.getElementById("application-file-preview-dialog");
-  const applicationFilePreviewTitle = document.getElementById("application-file-preview-title");
-  const applicationFilePreviewStatus = document.getElementById("application-file-preview-status");
-  const applicationFilePreviewImage = document.getElementById("application-file-preview-image");
-  const applicationFilePreviewFrame = document.getElementById("application-file-preview-frame");
-  const applicationFilePreviewClose = document.getElementById("application-file-preview-close");
   if (applicationHistoryRows && applicationHistoryStatus && applicationHistoryDialog
     && applicationHistoryDetails && applicationReportForm
-    && applicationDecisionHistory && applicationHistoryClose && applicationHistoryExport
-    && applicationFilePreviewDialog && applicationFilePreviewTitle && applicationFilePreviewStatus
-    && applicationFilePreviewImage && applicationFilePreviewFrame && applicationFilePreviewClose) {
+    && applicationHistoryClose && applicationHistoryExport) {
     const applicationsById = new Map();
-    let previewObjectUrl = null;
     const statusLabels = {
       pending: "Pending",
       approved: "Accepted",
@@ -446,9 +581,7 @@
       button.disabled = true;
       applicationHistoryStatus.textContent = "Loading application details...";
       try {
-        const { history } = await api.request(`/applications/${encodeURIComponent(application.id)}/history`);
         applicationHistoryDetails.replaceChildren();
-        applicationDecisionHistory.replaceChildren();
         applicationHistoryDetails.append(
           createReportField("Company / Sponsor", application.company_name),
           createReportField("Representative", application.representative_name),
@@ -471,40 +604,23 @@
           label.textContent = "Budget / Supporting Document";
           const value = document.createElement("span");
           value.className = "application-review-value";
-          if (application.has_budget_outline === true
-            || application.has_budget_outline === 1
-            || application.has_budget_outline === "1") {
-            const filename = document.createElement("span");
-            filename.textContent = application.budget_reference;
-            const previewButton = document.createElement("button");
-            previewButton.type = "button";
-            previewButton.className = "application-history-preview";
-            previewButton.dataset.applicationId = application.id;
-            const extension = application.budget_reference.split(".").pop().toLowerCase();
-            const mimeType = (application.budget_outline_mime_type || "").toLowerCase();
-            previewButton.textContent = mimeType === "application/pdf" || mimeType.startsWith("image/")
-              || ["pdf", "png", "jpg", "jpeg", "webp"].includes(extension)
-              ? "View"
-              : "Download";
-            value.append(filename, previewButton);
-          } else {
-            value.textContent = application.budget_reference;
-          }
+          const filename = document.createElement("span");
+          filename.textContent = application.budget_reference;
+          const fileButton = document.createElement("button");
+          fileButton.type = "button";
+          fileButton.className = "application-history-preview";
+          fileButton.dataset.applicationId = application.id;
+          const extension = application.budget_reference.split(".").pop().toLowerCase();
+          const mimeType = (application.budget_outline_mime_type || "").toLowerCase();
+          fileButton.textContent = mimeType === "application/pdf" || mimeType.startsWith("image/")
+            || ["pdf", "png", "jpg", "jpeg", "webp"].includes(extension)
+            ? "Preview"
+            : "Download";
+          value.append(filename, document.createTextNode(" "), fileButton);
           field.append(label, value);
           applicationHistoryDetails.append(field);
         }
 
-        history.forEach((entry) => {
-          const item = document.createElement("li");
-          const statusText = statusLabels[entry.new_status] || entry.new_status;
-          item.textContent = `${statusText} — ${new Date(entry.changed_at).toLocaleString()}${entry.remarks ? `: ${entry.remarks}` : ""}`;
-          applicationDecisionHistory.append(item);
-        });
-        if (!history.length) {
-          const item = document.createElement("li");
-          item.textContent = "No decision changes recorded.";
-          applicationDecisionHistory.append(item);
-        }
         applicationHistoryStatus.textContent = "";
         applicationHistoryDialog.showModal();
       } catch (error) {
@@ -514,62 +630,49 @@
       }
     });
 
-    const closeFilePreview = () => {
-      applicationFilePreviewDialog.close();
-      applicationFilePreviewImage.removeAttribute("src");
-      applicationFilePreviewFrame.removeAttribute("src");
-      applicationFilePreviewImage.hidden = true;
-      applicationFilePreviewFrame.hidden = true;
-      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
-      previewObjectUrl = null;
-    };
-    applicationFilePreviewClose.addEventListener("click", closeFilePreview);
-    applicationFilePreviewDialog.addEventListener("click", (event) => {
-      if (event.target === applicationFilePreviewDialog) closeFilePreview();
-    });
-    applicationFilePreviewDialog.addEventListener("close", () => {
-      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
-      previewObjectUrl = null;
-      applicationFilePreviewImage.removeAttribute("src");
-      applicationFilePreviewFrame.removeAttribute("src");
-      applicationFilePreviewImage.hidden = true;
-      applicationFilePreviewFrame.hidden = true;
-    });
-
     applicationHistoryDetails.addEventListener("click", async (event) => {
       const button = event.target.closest("button[data-application-id]");
       if (!button) return;
       button.disabled = true;
-      applicationHistoryStatus.textContent = "Loading submitted file...";
+      applicationHistoryStatus.textContent = "Loading supporting document...";
+      let previewWindow = null;
       try {
         const applicationId = button.dataset.applicationId;
         const filePath = `/applications/${encodeURIComponent(applicationId)}/budget-outline`;
         const application = applicationsById.get(String(applicationId));
-        applicationFilePreviewTitle.textContent =
-          application?.budget_reference || "Supporting document preview";
-        applicationFilePreviewStatus.textContent = "";
-        applicationFilePreviewImage.hidden = true;
-        applicationFilePreviewFrame.hidden = true;
+        const extension = (application?.budget_reference || "").split(".").pop().toLowerCase();
+        const storedMimeType = (application?.budget_outline_mime_type || "").toLowerCase();
+        const canPreview = storedMimeType === "application/pdf"
+          || storedMimeType.startsWith("image/")
+          || ["pdf", "png", "jpg", "jpeg", "webp"].includes(extension);
+        previewWindow = canPreview ? window.open("about:blank", "_blank") : null;
+        if (canPreview && !previewWindow) {
+          applicationHistoryStatus.textContent = "Allow pop-ups to preview this file.";
+          return;
+        }
 
         const file = await api.download(filePath);
         const mimeType = file.type.toLowerCase();
-        const extension = (application?.budget_reference || "").split(".").pop().toLowerCase();
-        const isPreviewable = mimeType === "application/pdf"
-          || mimeType.startsWith("image/")
-          || ["pdf", "png", "jpg", "jpeg", "webp"].includes(extension);
-        if (isPreviewable) {
-          if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
-          previewObjectUrl = URL.createObjectURL(file);
-          if (mimeType === "application/pdf") {
-            applicationFilePreviewFrame.src = previewObjectUrl;
-            applicationFilePreviewFrame.hidden = false;
-          } else {
-            applicationFilePreviewImage.src = previewObjectUrl;
-            applicationFilePreviewImage.hidden = false;
-          }
-          applicationFilePreviewStatus.textContent = "Preview loaded.";
-          applicationFilePreviewDialog.showModal();
+        const isPdf = mimeType === "application/pdf" || extension === "pdf";
+        const isImage = mimeType.startsWith("image/")
+          || ["png", "jpg", "jpeg", "webp"].includes(extension);
+        if (previewWindow && (isPdf || isImage)) {
+          const previewMimeType = isPdf
+            ? "application/pdf"
+            : mimeType.startsWith("image/")
+              ? mimeType
+              : ({ jpg: "image/jpeg", jpeg: "image/jpeg" }[extension] || `image/${extension}`);
+          const previewObjectUrl = URL.createObjectURL(new Blob([file], { type: previewMimeType }));
+          previewWindow.location.replace(previewObjectUrl);
+          const cleanupTimer = window.setInterval(() => {
+            if (previewWindow.closed) {
+              window.clearInterval(cleanupTimer);
+              URL.revokeObjectURL(previewObjectUrl);
+            }
+          }, 1000);
+          applicationHistoryStatus.textContent = "";
         } else {
+          previewWindow?.close();
           const downloadUrl = URL.createObjectURL(file);
           const downloadLink = document.createElement("a");
           downloadLink.href = downloadUrl;
@@ -580,10 +683,8 @@
           window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
           applicationHistoryStatus.textContent = "Download started.";
         }
-        if (mimeType === "application/pdf" || mimeType.startsWith("image/")) {
-          applicationHistoryStatus.textContent = "";
-        }
       } catch (error) {
+        previewWindow?.close();
         applicationHistoryStatus.textContent = `Could not load the supporting document: ${error.message}`;
       } finally {
         button.disabled = false;
@@ -610,8 +711,6 @@
         .application-review-fields dt { margin-bottom: 5px; color: #4d7287; font-size: 13px; font-weight: bold; }
         .application-review-fields dd { margin: 0; overflow-wrap: anywhere; color: #062332; line-height: 1.45; white-space: pre-wrap; }
         .application-review-field-wide { grid-column: 1 / -1; }
-        .application-report-decisions h3 { margin: 16px 0 8px; font-size: 15px; }
-        .application-report-decisions ol { padding-left: 20px; }
         .application-history-preview { display: none; }
         @media print { .application-report-form { width: 100%; min-height: auto; margin: 0; } }
       `;
@@ -646,6 +745,14 @@
     notificationTitle.id = "notification-popup-title";
     notificationTitle.textContent = "Notifications";
 
+    const notificationHeader = document.createElement("div");
+    notificationHeader.className = "notification-header";
+    const markAllRead = document.createElement("button");
+    markAllRead.type = "button";
+    markAllRead.className = "notification-mark-all-read";
+    markAllRead.textContent = "Mark All as Read";
+    notificationHeader.append(notificationTitle, markAllRead);
+
     const emptyState = document.createElement("p");
     emptyState.textContent = "You're all caught up. New notifications will appear here.";
     const notificationStatus = document.createElement("p");
@@ -654,7 +761,7 @@
     const notificationList = document.createElement("div");
     notificationList.className = "notification-list";
 
-    notificationPopup.append(notificationTitle, notificationStatus, emptyState, notificationList);
+    notificationPopup.append(notificationHeader, notificationStatus, emptyState, notificationList);
     const notificationAnchor = document.createElement("div");
     notificationAnchor.className = "notification-anchor";
     notificationBell.parentElement.insertBefore(notificationAnchor, notificationBell);
@@ -724,10 +831,26 @@
 
       unreadBadge.textContent = unreadCount > 9 ? "9+" : String(unreadCount);
       unreadBadge.hidden = unreadCount === 0;
+      markAllRead.disabled = unreadCount === 0;
       notificationBell.setAttribute("aria-label", unreadCount
         ? `Notifications, ${unreadCount} unread`
         : "Notifications");
     };
+
+    markAllRead.addEventListener("click", async () => {
+      markAllRead.disabled = true;
+      notificationStatus.textContent = "";
+      try {
+        for (const notification of sponsorNotifications.filter((item) => !item.read_at)) {
+          await api.request(`/notifications/${notification.id}/read`, { method: "PATCH" });
+          notification.read_at = new Date().toISOString();
+        }
+        renderNotifications();
+      } catch (error) {
+        renderNotifications();
+        notificationStatus.textContent = `Could not mark all notifications as read: ${error.message}`;
+      }
+    });
 
     const loadSponsorNotifications = async () => {
       if (!api?.getToken()) return;

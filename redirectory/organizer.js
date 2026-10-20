@@ -802,6 +802,10 @@
     const pageStatus = document.getElementById("application-page-status");
     const previousButton = document.getElementById("application-previous");
     const nextButton = document.getElementById("application-next");
+    const requestedStatus = new URLSearchParams(window.location.search).get("status");
+    if (statusFilter && ["pending", "approved", "rejected"].includes(requestedStatus)) {
+      statusFilter.value = requestedStatus;
+    }
     let currentPage = 1;
     let totalPages = 1;
     let searchTimeout;
@@ -1983,6 +1987,8 @@
   const meetingApplicationStatus = document.getElementById("meeting-application-status");
   const meetingCurrentStatus = document.getElementById("meeting-current-status");
   const cancelSponsorMeetingButton = document.getElementById("cancel-sponsor-meeting");
+  const availabilityPublishedDialog = document.getElementById("availability-published-dialog");
+  const availabilityPublishedOkButton = document.getElementById("availability-published-ok");
   const linkedApplicationId = new URLSearchParams(window.location.search).get("applicationId");
 
   if (saveAvailabilityButton && calendarStatus && !linkedApplicationId) {
@@ -1993,7 +1999,8 @@
 
   if (connectCalendarButton && saveAvailabilityButton && calendarStatus && availabilityDate && availabilityEndDate
     && availabilityCalendarGrid && availabilityMonthLabel && previousAvailabilityMonthButton
-    && nextAvailabilityMonthButton && selectedAvailabilityDateLabel && linkedApplicationId && api?.getToken()) {
+    && nextAvailabilityMonthButton && selectedAvailabilityDateLabel && linkedApplicationId
+    && availabilityPublishedDialog && availabilityPublishedOkButton && api?.getToken()) {
     let linkedApplication = null;
     let linkedMeeting = null;
     let linkedAvailability = [];
@@ -2047,10 +2054,12 @@
       document.querySelectorAll(".timeslot input").forEach((checkbox) => {
         checkbox.disabled = false;
         checkbox.title = "";
-        if (!startKey || !endKey || isUnavailableMeetingRange(startKey, endKey)) {
+        if (!startKey) {
+          return;
+        }
+        if (!endKey || isUnavailableMeetingRange(startKey, endKey)) {
           checkbox.disabled = true;
           checkbox.title = "Meetings and availability are Monday–Thursday only; all-day event dates are blocked.";
-          checkbox.checked = false;
           return;
         }
 
@@ -2240,9 +2249,9 @@
       linkedAvailability = availabilityCalendarEvents.filter((event) =>
         String(event.availability_application_id) === String(linkedApplicationId)
       );
-      meetingApplicationStatus.hidden = false;
-      meetingApplicationStatus.textContent = `${application.company_name || application.representative_name || application.sponsor_email}: accepted.`;
-      saveAvailabilityButton.textContent = "Publish Availability";
+      meetingApplicationStatus.hidden = true;
+      meetingApplicationStatus.textContent = "";
+      saveAvailabilityButton.textContent = "Notify Sponsor";
       saveAvailabilityButton.disabled = Boolean(linkedMeeting);
 
       if (linkedMeeting) {
@@ -2255,14 +2264,9 @@
         })}${linkedMeeting.location ? ` at ${linkedMeeting.location}` : ""}. Cancel it before publishing new availability.`;
         cancelSponsorMeetingButton.hidden = false;
       } else {
-        meetingCurrentStatus.hidden = false;
-        meetingCurrentStatus.textContent = linkedAvailability.length
-          ? `${linkedAvailability.length} time slot(s) currently published. Publishing again replaces this application's future open slots.`
-          : "No availability is published yet. Select a date range, time slots, and location.";
+        meetingCurrentStatus.textContent = "";
+        meetingCurrentStatus.hidden = true;
         cancelSponsorMeetingButton.hidden = true;
-        if (linkedAvailability.length) {
-          document.querySelector(".location input").value = linkedAvailability[0].location || "";
-        }
       }
       linkedApplicationReady = true;
       saveAvailabilityButton.disabled = !availabilityEventsReady || Boolean(linkedMeeting);
@@ -2270,6 +2274,10 @@
     };
 
     document.querySelector(".timeslot").addEventListener("change", updateAvailabilityTimeChoices);
+    availabilityPublishedOkButton.addEventListener("click", () => {
+      window.location.href = "Application.html?status=approved";
+    });
+
     loadLinkedMeeting().catch((error) => {
       meetingApplicationStatus.hidden = false;
       meetingApplicationStatus.textContent = error.message;
@@ -2284,12 +2292,10 @@
       }
 
       connectCalendarButton.disabled = !configured;
-      connectCalendarButton.textContent = connected ? "Reconnect Google Calendar" : "Connect Google Calendar";
+      connectCalendarButton.textContent = "Connect Google Calendar";
       saveAvailabilityButton.disabled = !availabilityEventsReady || !linkedApplicationReady || Boolean(linkedMeeting);
       if (!availabilityEventsError) {
-        calendarStatus.textContent = `Choose a location, date range, and one or more times. Each selected time publishes a one-hour slot for every date in the range.${configured
-          ? connected ? " Google Calendar is connected." : " Google Calendar is optional."
-          : " Google Calendar is not configured; availability can still be published in the platform."}`;
+        calendarStatus.textContent = "";
       }
     };
 
@@ -2352,13 +2358,7 @@
         return;
       }
 
-      if (!document.querySelector(".location input")?.value.trim()) {
-        calendarStatus.textContent = "Enter or choose a location for the available meeting times.";
-        document.querySelector(".location input")?.focus();
-        return;
-      }
-
-      const location = document.querySelector(".location input")?.value.trim() || "";
+      const location = "City Agriculture Office -Pagadian";
       const now = new Date();
       const slots = [];
       for (const dateKey of getDateKeysInRange(selectedDate, selectedEndDate)) {
@@ -2390,7 +2390,7 @@
 
       saveAvailabilityButton.disabled = true;
       try {
-        const result = await api.request("/calendar/availability", {
+        await api.request("/calendar/availability", {
           method: "POST",
           body: JSON.stringify({
             applicationId: linkedApplicationId,
@@ -2401,12 +2401,10 @@
             }))
           })
         });
-        calendarStatus.textContent = `${result.created} availability slot(s) published for ${linkedApplication.company_name || linkedApplication.representative_name || linkedApplication.sponsor_email}.`;
         document.querySelectorAll(".timeslot input:checked").forEach((checkbox) => {
           checkbox.checked = false;
         });
-        await loadAvailabilityEvents();
-        await loadLinkedMeeting();
+        availabilityPublishedDialog.showModal();
       } catch (error) {
         calendarStatus.textContent = error.message;
         calendarStatus.dataset.state = "error";

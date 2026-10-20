@@ -1812,6 +1812,28 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
   }
 });
 
+app.get("/api/calendar/meetings", requireAuth, requireRole("sponsor"), async (request, response, next) => {
+  try {
+    await archiveExpiredApplications();
+    const [meetings] = await pool.execute(
+      `SELECT events.id AS meeting_id, events.starts_at, events.ends_at,
+              applications.id AS application_id,
+              COALESCE(applications.company_name, applications.representative_name) AS sponsor_name
+       FROM calendar_events AS events
+       INNER JOIN sponsorship_applications AS applications
+         ON applications.id = events.application_id
+       WHERE applications.sponsor_id = ?
+         AND applications.status = 'approved'
+         AND events.application_id IS NOT NULL
+       ORDER BY events.starts_at DESC`,
+      [request.user.sub]
+    );
+    return response.json({ meetings });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
     await archiveExpiredApplications();

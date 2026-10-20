@@ -22,15 +22,18 @@
   </div>
 </header>
 <main class="sponsor-schedule">
-  <h2>Schedule a sponsor meeting</h2>
-  <p>Choose an approved application, then select one of the meeting times and locations published by the organizer.</p>
-  <label for="sponsor-schedule-application">Approved application</label>
-  <select id="sponsor-schedule-application" required>
-    <option value="">Loading approved applications...</option>
-  </select>
+  <h2>Schedule a Meeting With Us</h2>
+  <p>Your application has been approved. Please select an available time slot below.</p>
+  <p class="sponsor-approved-application-label">Approved application</p>
+  <div id="sponsor-approved-applications" class="sponsor-approved-applications" aria-live="polite">Loading approved applications...</div>
   <p id="sponsor-schedule-status" role="status" aria-live="polite"></p>
   <div id="sponsor-availability-list" class="sponsor-availability-list" aria-live="polite"></div>
 </main>
+<dialog id="sponsor-meeting-confirmation-dialog" class="sponsor-meeting-confirmation-dialog" aria-labelledby="sponsor-meeting-confirmation-message">
+  <div class="sponsor-meeting-confirmation-content">
+    <p id="sponsor-meeting-confirmation-message"></p>
+  </div>
+</dialog>
 <footer>
       <div>
         <h5>Find us here!</h5>

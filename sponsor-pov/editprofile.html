@@ -26,9 +26,11 @@
 
 <div id="edit-profile">
  <h2>Edit Profile</h2>
+ <div class="avatar-upload-group">
+  <label class="avatar-label" for="avatar">Company Logo/Profile Picture</label>
   <div class="avatar"></div>
- <label for="avatar">Company logo or profile picture</label>
- <input type="file" class="avatar-edit" id="avatar" name="avatar" accept="image/png, image/jpeg, image/webp">
+  <input type="file" class="avatar-edit" id="avatar" name="avatar" accept="image/png, image/jpeg, image/webp">
+ </div>
  <p id="avatar-status" role="status" aria-live="polite"></p>
   <label for="account-name">Account Name </label><input id="account-name" type="text"></input>
   <label for="email">Email Address </label><input id="email" type="email"></input>
