@@ -58,24 +58,17 @@
           </div>
           <div id="location-title">Location</div>
           <div class="location">
-            <input list="location-options" type="text" placeholder="Enter or choose location" />
-            <datalist id="location-options">
-              <option value="Located Office"></option>
-              <option value="Black Scoop Cafe"></option>
-              <option value="Raan•Day•Vu"></option>
-              <option value="IZAKAI"></option>
-              <option value="De Siete"></option>
-            </datalist>
+            <span>City Agriculture Office -Pagadian</span>
           </div>
         </div>
 
         <div class="time-column">
           <div class="time"><div id="time-title">Time Availability</div>
             <div class="timeslot">
-              <label><input type="checkbox" value="08:00"> 8:00AM</label>
+              <label><input type="checkbox" value="07:00"> 8:00AM</label>
               <label><input type="checkbox" value="09:00"> 9:00AM</label>
-              <label><input type="checkbox" value="10:00"> 10:00AM</label>
-              <label><input type="checkbox" value="11:00"> 11:00AM</label>
+              <label><input type="checkbox" value="11:00"> 10:00AM</label>
+              <label><input type="checkbox" value="1:00"> 11:00AM</label>
               <label><input type="checkbox" value="13:00"> 1:00PM</label>
               <label><input type="checkbox" value="14:00"> 2:00PM</label>
               <label><input type="checkbox" value="15:00"> 3:00PM</label>
@@ -90,11 +83,17 @@
         <p id="meeting-application-status" role="status" aria-live="polite" hidden></p>
         <p id="meeting-current-status" role="status" aria-live="polite" hidden></p>
         <button id="cancel-sponsor-meeting" type="button" hidden>Cancel confirmed meeting</button>
-        <button id="connect-google-calendar" type="button">Connect Google Calendar</button>
-        <button id="save-availability" type="button" disabled>Publish Availability</button>
+        <button id="connect-google-calendar" type="button" hidden>Connect Google Calendar</button>
+        <button id="save-availability" type="button">Notify Sponsor</button>
         <p id="calendar-connection-status" role="status" aria-live="polite">Checking Google Calendar connection...</p>
       </div>
 
     </div>
+    <dialog id="availability-published-dialog" aria-labelledby="availability-published-message">
+      <div class="availability-published-content">
+        <p id="availability-published-message">Sponsor has been notified! Meeting will be scheduled soon</p>
+        <button id="availability-published-ok" type="button">OK</button>
+      </div>
+    </dialog>
 </body>
 </html>
