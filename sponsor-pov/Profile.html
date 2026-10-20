@@ -39,9 +39,48 @@
 
 <div id="history">
   <h2 class="history-info">History</h2>
-  <div class="history-data"></div>
+  <p id="application-history-status" class="application-history-status" role="status" aria-live="polite">Loading applications...</p>
+  <div class="history-data">
+    <table class="application-history-table">
+      <thead>
+        <tr>
+          <th scope="col">Date</th>
+          <th scope="col">Budget</th>
+          <th scope="col">Category</th>
+          <th scope="col">Status</th>
+          <th scope="col" aria-label="Application details"></th>
+        </tr>
+      </thead>
+      <tbody id="application-history-rows"></tbody>
+    </table>
+  </div>
 </div>
 </div>
+
+<dialog id="application-history-dialog" class="application-history-dialog" aria-labelledby="application-history-dialog-title">
+  <div class="application-history-dialog-content">
+    <button id="application-history-close" class="application-history-close" type="button" aria-label="Close application form">×</button>
+    <article id="application-report-form" class="application-report-form">
+      <h2 id="application-history-dialog-title" class="application-review-title">Sponsor Information</h2>
+      <dl id="application-history-details" class="application-review-fields"></dl>
+      <section class="application-report-decisions">
+        <h3>Decision history</h3>
+        <ol id="application-decision-history"></ol>
+      </section>
+    </article>
+    <button id="application-history-export" class="application-history-export" type="button">Export Form</button>
+  </div>
+</dialog>
+
+<dialog id="application-file-preview-dialog" class="application-file-preview-dialog" aria-labelledby="application-file-preview-title">
+  <div class="application-file-preview-content">
+    <button id="application-file-preview-close" class="application-history-close" type="button" aria-label="Close file preview">×</button>
+    <h2 id="application-file-preview-title">Supporting document preview</h2>
+    <p id="application-file-preview-status" role="status" aria-live="polite"></p>
+    <img id="application-file-preview-image" alt="Submitted supporting document preview" hidden>
+    <iframe id="application-file-preview-frame" title="Submitted supporting document preview" hidden></iframe>
+  </div>
+</dialog>
 
     </body> 
 

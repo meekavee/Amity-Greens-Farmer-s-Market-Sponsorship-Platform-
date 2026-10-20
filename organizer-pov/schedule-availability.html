@@ -17,12 +17,12 @@
         </div>
         
         <p class="greetings">Welcome Back!</p>
+        <a class="profile-edit" href="Profile.html">Edit</a>
         
         <div class="drawer-select">
             <h3 data-redirect="Dashboard.html">Dashboard</h3>
             <h3 class="selected-tab" data-redirect="Application.html">Applications</h3>
             <h3 data-redirect="Calendar.html">Calendar</h3>
-            <h3 data-redirect="Profile.html">Profile</h3>
             <h3 data-logout data-redirect="../landing-page/landing-page.html">Log Out</h3>
         </div>
     </div>
@@ -37,7 +37,7 @@
       <div class="schedules">
         <div class="col">
           <div class="cal-avail">
-            <div id="date-title">Date Availability</div>
+            <div id="date-title">Meeting Availability</div>
             <div class="calendar">
               <p id="availability-date-label">Choose a date range</p>
               <div class="availability-calendar" role="group" aria-labelledby="availability-date-label">
@@ -82,18 +82,16 @@
               <label><input type="checkbox" value="16:00"> 4:00PM</label>
               <label><input type="checkbox" value="17:00"> 5:00PM</label>
             </div>
-            <label id="meeting-end-time-label" class="meeting-end-time" hidden>
-              Meeting end time
-              <input id="meeting-end-time" type="time" min="00:00" max="18:00" value="09:00" required>
-            </label>
           </div>
         </div>
       </div>
 
       <div class="notify">
         <p id="meeting-application-status" role="status" aria-live="polite" hidden></p>
+        <p id="meeting-current-status" role="status" aria-live="polite" hidden></p>
+        <button id="cancel-sponsor-meeting" type="button" hidden>Cancel confirmed meeting</button>
         <button id="connect-google-calendar" type="button">Connect Google Calendar</button>
-        <button id="save-availability" type="button" disabled>Save Selected Availability</button>
+        <button id="save-availability" type="button" disabled>Publish Availability</button>
         <p id="calendar-connection-status" role="status" aria-live="polite">Checking Google Calendar connection...</p>
       </div>
 

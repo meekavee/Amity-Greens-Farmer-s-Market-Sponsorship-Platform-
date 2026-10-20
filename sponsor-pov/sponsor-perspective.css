@@ -917,9 +917,8 @@ footer br + br {
   border: 1px solid #062230;
   border-radius: 5px;
   width: 45dvw;
-  height: 35dvw;
+  min-height: 35dvw;
   max-width: 50dvw;
-  max-height: 40dvw;
   box-shadow: 0 0 5px 0 #062230;
   display: flex;
   flex-direction: column;
@@ -927,16 +926,339 @@ footer br + br {
   margin-right: 3dvw;
 }
 
+.application-history-status {
+  min-height: 1.5em;
+  margin: 8px 0;
+  text-align: center;
+}
+
+.application-history-status:empty {
+  display: none;
+}
 
 .history-data {
-  text-align: center;
-  margin-top: 30%;
-  margin-bottom: 40%;
+  width: calc(100% + 60px);
+  margin-left: -30px;
+  overflow-x: auto;
 }
-.history-data:empty::before {
-  content: "No data available";
+
+.history-info {
+  margin-bottom: 8px;
+}
+
+.application-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #093349;
+  text-align: center;
+}
+
+.application-history-table th,
+.application-history-table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid #c9b69e;
+  white-space: nowrap;
+}
+
+.application-history-table th {
+  background: antiquewhite;
+  color: #093349;
+}
+
+.application-history-table tbody tr:nth-child(even) {
+  background: #f5e3ca;
+}
+
+.application-history-table td[data-status] {
+  font-weight: 700;
+}
+
+.application-history-table td[data-status="pending"] {
+  color: #8a5c00;
+}
+
+.application-history-table td[data-status="approved"] {
+  color: #267044;
+}
+
+.application-history-table td[data-status="rejected"] {
+  color: #9a1f1f;
+}
+
+.application-history-table .application-history-empty {
+  padding: 40px 12px;
   color: #062230cc;
-  
+  text-align: center;
+}
+
+.application-history-view,
+.application-history-dialog button {
+  padding: 7px 14px;
+  border: 1px solid #093349;
+  border-radius: 4px;
+  background: #093349;
+  color: antiquewhite;
+  text-align: center;
+}
+
+.application-history-view:hover,
+.application-history-dialog button:hover {
+  background: #bf8d50;
+  color: #093349;
+}
+
+.application-history-dialog {
+  position: relative;
+  width: min(900px, calc(100% - 32px));
+  height: auto;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 10px;
+  background: antiquewhite;
+  color: #093349;
+}
+
+.application-history-dialog::backdrop {
+  background: #06223099;
+}
+
+.application-history-dialog-content {
+  position: relative;
+  height: auto;
+  overflow: visible;
+  padding: 24px;
+}
+
+.application-history-close {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #093349;
+  border-radius: 50%;
+  background: #093349;
+  color: antiquewhite;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.application-history-close:hover {
+  background: #bf8d50;
+  color: #093349;
+}
+
+.application-report-form {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 900px;
+  height: auto;
+  margin: 0 auto;
+  padding: 24px;
+  border: 0;
+  border-radius: 0;
+  background: antiquewhite;
+  color: #062332;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.application-review-title {
+  margin: 0 0 18px;
+  color: #062332;
+  font-size: 18px;
+}
+
+.application-review-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+
+.application-review-fields > div {
+  min-width: 0;
+  padding-bottom: 10px;
+}
+
+.application-review-fields dt {
+  margin-bottom: 5px;
+  color: #4d7287;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.application-review-fields dd {
+  margin: 0;
+  color: #062332;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.application-review-field-wide {
+  grid-column: 1 / -1;
+}
+
+.application-report-decisions h3 {
+  margin: 16px 0 8px;
+  color: #062332;
+  font-size: 15px;
+  text-align: left;
+}
+
+.application-report-decisions ol {
+  padding-left: 20px;
+}
+
+.application-report-decisions li {
+  margin: 8px 0;
+}
+
+.application-history-preview {
+  display: block;
+  margin-top: 8px;
+  padding: 6px 10px !important;
+  border: 1px solid #093349 !important;
+  border-radius: 4px !important;
+  background: #093349 !important;
+  color: antiquewhite !important;
+}
+
+.application-history-preview:hover {
+  background: #bf8d50 !important;
+  color: #093349 !important;
+}
+
+.application-history-export {
+  display: block;
+  min-width: 130px;
+  margin: 18px auto 0;
+  padding: 10px 20px !important;
+  font-weight: 700;
+}
+
+.application-history-dialog h3 {
+  text-align: center;
+}
+
+@media print {
+  .application-history-close,
+  .application-history-export,
+  .application-history-preview {
+    display: none !important;
+  }
+}
+
+.application-file-preview-dialog {
+  position: relative;
+  box-sizing: border-box;
+  width: min(1000px, calc(100% - 32px));
+  height: auto;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 10px;
+  background: antiquewhite;
+  color: #093349;
+}
+
+.application-file-preview-dialog::backdrop {
+  background: #062230aa;
+}
+
+.application-file-preview-content {
+  position: relative;
+  min-height: 120px;
+  padding: 24px;
+}
+
+.application-file-preview-content h2 {
+  max-width: calc(100% - 56px);
+  margin: 0 auto 16px;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+#application-file-preview-status {
+  min-height: 1.5em;
+  text-align: center;
+}
+
+#application-file-preview-image,
+#application-file-preview-frame {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: calc(100dvh - 160px);
+  margin: 0 auto;
+  border: 0;
+}
+
+#application-file-preview-image {
+  height: auto;
+  object-fit: contain;
+}
+
+#application-file-preview-frame {
+  height: min(75dvh, 800px);
+  background: #fff;
+}
+
+#application-file-preview-image[hidden],
+#application-file-preview-frame[hidden] {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .align {
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #profile,
+  #history {
+    box-sizing: border-box;
+    width: calc(100% - 32px);
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    margin: 100px 16px 20px;
+  }
+
+  #history {
+    margin-top: 0;
+  }
+
+  .application-history-table th,
+  .application-history-table td {
+    padding: 9px 7px;
+    font-size: 14px;
+  }
+
+  .application-report-form {
+    padding: 18px 14px;
+  }
+
+  .application-review-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .application-review-field-wide {
+    grid-column: auto;
+  }
+
+  .application-file-preview-content {
+    padding: 18px 14px;
+  }
 }
 
 /*EDIT PROFILE*/

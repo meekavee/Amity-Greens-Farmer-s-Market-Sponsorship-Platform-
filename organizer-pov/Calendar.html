@@ -16,13 +16,13 @@
             <img src="amgr logo.png" alt="Amity Greens Icon"/>
         </div>
         <p class="greetings">Welcome Back!</p>
+        <a class="profile-edit" href="Profile.html">Edit</a>
         
         <div class="drawer-select">
             <h3 data-redirect="Dashboard.html">Dashboard</h3>
             <h3 data-redirect="Application.html">Applications</h3>
             <h3 data-redirect="Budget.html">Budget</h3>
             <h3 class="selected-tab">Calendar</h3>
-            <h3 data-redirect="Profile.html">Profile</h3>
             <h3 data-logout data-redirect="../landing-page/landing-page.html">Log Out</h3>
         </div>
     </div>
@@ -58,7 +58,6 @@
                             <button id="calendar-previous-month" type="button" aria-label="Previous month"> << </button>
                             <button id="calendar-today" type="button">Today</button>
                             <button id="calendar-next-month" type="button" aria-label="Next month"> >> </button>
-                            <button id="calendar-add-meeting" type="button">Schedule sponsor meeting</button>
                         </div>
                         <h2 id="calendar-month-label"></h2>
                         <div class="calendar-legend" aria-label="Calendar event types">
@@ -66,7 +65,6 @@
                             <span><span class="calendar-legend-swatch calendar-legend-event" aria-hidden="true"></span>Event</span>
                         </div>
                     </div>
-                    <p id="calendar-meeting-sponsor-status" role="status" aria-live="polite"></p>
                     <div class="calendar-weekdays" aria-hidden="true">
                         <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
                     </div>
@@ -78,13 +76,9 @@
                         </div>
                         <form id="calendar-event-form" class="calendar-event-form">
                             <label>
-                                Sponsored by
-                                <span class="calendar-sponsor-suggestion-field">
-                                    <input id="calendar-event-summary" name="summary" type="text" maxlength="255" autocomplete="off" aria-autocomplete="list" aria-controls="approved-sponsor-suggestions" aria-expanded="false" required>
-                                    <span id="approved-sponsor-suggestions" class="calendar-sponsor-suggestions" role="listbox" aria-label="Approved sponsors" hidden></span>
-                                </span>
+                                Event name
+                                <input id="calendar-event-summary" name="summary" type="text" maxlength="255" required>
                             </label>
-                            <p id="approved-sponsor-suggestions-status" role="status" aria-live="polite"></p>
                             <label>
                                 Start date
                                 <input id="calendar-event-start-date" name="startDate" type="date" required>
@@ -127,45 +121,6 @@
                     </div>
                     <div id="calendar-selected-events" class="calendar-selected-events"></div>
                 </section>
-                <dialog id="calendar-meeting-dialog" aria-labelledby="calendar-meeting-title">
-                    <form id="calendar-meeting-form" class="calendar-meeting-form">
-                        <h2 id="calendar-meeting-title">Schedule sponsor meeting</h2>
-                        <label>
-                            Approved sponsor
-                            <select id="calendar-meeting-application" name="applicationId" required>
-                                <option value="">Choose an approved sponsor</option>
-                            </select>
-                        </label>
-                        <label>
-                            Starts
-                            <input id="calendar-meeting-start" name="startsAt" type="datetime-local" required>
-                        </label>
-                        <label>
-                            Ends
-                            <input id="calendar-meeting-end" name="endsAt" type="datetime-local" required>
-                        </label>
-                        <label>
-                            Location
-                            <input id="calendar-meeting-location" name="location" type="text" maxlength="255" list="calendar-location-options">
-                            <datalist id="calendar-location-options">
-                                <option value="Located Office"></option>
-                                <option value="Black Scoop Cafe"></option>
-                                <option value="Raan•Day•Vu"></option>
-                                <option value="IZAKAI"></option>
-                                <option value="De Siete"></option>
-                            </datalist>
-                        </label>
-                        <label>
-                            Notes (optional)
-                            <textarea id="calendar-meeting-description" name="description" rows="3" maxlength="5000"></textarea>
-                        </label>
-                        <div class="calendar-meeting-actions">
-                            <button type="submit">Schedule meeting</button>
-                            <button id="calendar-meeting-cancel" type="button">Cancel</button>
-                        </div>
-                        <p id="calendar-meeting-status" role="status" aria-live="polite"></p>
-                    </form>
-                </dialog>
             </main>
         </div>
     </body>
