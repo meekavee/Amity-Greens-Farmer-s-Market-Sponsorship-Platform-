@@ -123,7 +123,15 @@ body{
 .drawer p {
   text-align: center;
   font-weight: bold;
-  margin-bottom: 50px;
+  margin-bottom: 4px;
+}
+
+.profile-edit {
+  align-self: center;
+  margin-bottom: 44px;
+  color: inherit;
+  font-size: 14px;
+  font-weight: bold;
 }
 
 .drawer-select {
@@ -1792,8 +1800,7 @@ table .date {
   white-space: pre-wrap;
 }
 
-.review-budget-download {
-  margin-top: 8px;
+.review-budget-preview {
   padding: 6px 10px;
   border: 1px solid #093349;
   border-radius: 4px;
@@ -1802,9 +1809,19 @@ table .date {
   cursor: pointer;
 }
 
-.review-budget-download:disabled {
+.review-budget-preview:disabled {
   cursor: wait;
   opacity: 0.6;
+}
+
+.review-budget-preview-status {
+  display: block;
+  margin: 8px 0 0;
+  color: #8a2c16;
+}
+
+.review-budget-preview-status[hidden] {
+  display: none;
 }
 
 .review-fields .review-field-wide {
@@ -2230,6 +2247,10 @@ table .date {
 .notify #save-availability:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+.notify [hidden] {
+  display: none;
 }
 
 #meeting-application-status[hidden] {

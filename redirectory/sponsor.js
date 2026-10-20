@@ -185,18 +185,27 @@
   const sponsorScheduleApplication = document.getElementById("sponsor-schedule-application");
   const sponsorAvailabilityList = document.getElementById("sponsor-availability-list");
   const sponsorScheduleStatus = document.getElementById("sponsor-schedule-status");
+  const requestedScheduleApplicationId = new URLSearchParams(window.location.search).get("applicationId");
   if (sponsorScheduleApplication && sponsorAvailabilityList && sponsorScheduleStatus) {
     let availableSlots = [];
     const renderSponsorAvailability = () => {
       sponsorAvailabilityList.replaceChildren();
-      if (!availableSlots.length) {
+      const selectedApplicationId = sponsorScheduleApplication.value;
+      const selectedSlots = availableSlots.filter((slot) =>
+        String(slot.application_id) === String(selectedApplicationId)
+      );
+      if (!selectedApplicationId) {
+        sponsorScheduleStatus.textContent = "Choose an approved application to see its meeting availability.";
+        return;
+      }
+      if (!selectedSlots.length) {
         sponsorScheduleStatus.textContent = "There are no open meeting times right now. Please check again later.";
         return;
       }
       sponsorScheduleStatus.textContent = "Choose one of the open times below. The organizer set the location.";
 
       const groups = new Map();
-      availableSlots.forEach((slot) => {
+      selectedSlots.forEach((slot) => {
         const start = new Date(slot.starts_at);
         const dateKey = `${start.getFullYear()}-${start.getMonth()}-${start.getDate()}`;
         if (!groups.has(dateKey)) {
@@ -226,7 +235,7 @@
         const bookButton = document.createElement("button");
         bookButton.type = "button";
         bookButton.dataset.availabilityId = slot.id;
-        bookButton.textContent = "Choose this time";
+        bookButton.textContent = "Confirm this time";
         bookButton.disabled = !sponsorScheduleApplication.value;
         card.append(time, location, bookButton);
         groups.get(dateKey).append(card);
@@ -252,6 +261,12 @@
           option.textContent = `${application.company_name} — ${application.category}`;
           sponsorScheduleApplication.append(option);
         });
+        const requestedApplication = applications.find((application) =>
+          String(application.id) === String(requestedScheduleApplicationId)
+        );
+        if (requestedApplication) {
+          sponsorScheduleApplication.value = String(requestedApplication.id);
+        }
         availableSlots = availability;
         if (!applications.length) {
           sponsorScheduleStatus.textContent = "Only approved applications can book a meeting. Your applications will appear here when approved.";
@@ -267,6 +282,15 @@
     sponsorAvailabilityList.addEventListener("click", async (event) => {
       const button = event.target.closest("button[data-availability-id]");
       if (!button || !sponsorScheduleApplication.value) return;
+
+      const slot = availableSlots.find((candidate) =>
+        String(candidate.id) === String(button.dataset.availabilityId)
+      );
+      if (!slot) return;
+      const meetingTime = new Date(slot.starts_at).toLocaleString();
+      if (!window.confirm(`Confirm your meeting for ${meetingTime}${slot.location ? ` at ${slot.location}` : ""}?`)) {
+        return;
+      }
 
       button.disabled = true;
       sponsorScheduleStatus.textContent = "Booking the selected meeting time...";
@@ -293,6 +317,312 @@
   if (document.getElementById("profile-account-name")) {
     renderProfileValues();
     loadApiProfile().catch((error) => alert(error.message));
+  }
+
+  const applicationHistoryRows = document.getElementById("application-history-rows");
+  const applicationHistoryStatus = document.getElementById("application-history-status");
+  const applicationHistoryDialog = document.getElementById("application-history-dialog");
+  const applicationHistoryDetails = document.getElementById("application-history-details");
+  const applicationReportForm = document.getElementById("application-report-form");
+  const applicationDecisionHistory = document.getElementById("application-decision-history");
+  const applicationHistoryClose = document.getElementById("application-history-close");
+  const applicationHistoryExport = document.getElementById("application-history-export");
+  const applicationFilePreviewDialog = document.getElementById("application-file-preview-dialog");
+  const applicationFilePreviewTitle = document.getElementById("application-file-preview-title");
+  const applicationFilePreviewStatus = document.getElementById("application-file-preview-status");
+  const applicationFilePreviewImage = document.getElementById("application-file-preview-image");
+  const applicationFilePreviewFrame = document.getElementById("application-file-preview-frame");
+  const applicationFilePreviewClose = document.getElementById("application-file-preview-close");
+  if (applicationHistoryRows && applicationHistoryStatus && applicationHistoryDialog
+    && applicationHistoryDetails && applicationReportForm
+    && applicationDecisionHistory && applicationHistoryClose && applicationHistoryExport
+    && applicationFilePreviewDialog && applicationFilePreviewTitle && applicationFilePreviewStatus
+    && applicationFilePreviewImage && applicationFilePreviewFrame && applicationFilePreviewClose) {
+    const applicationsById = new Map();
+    let previewObjectUrl = null;
+    const statusLabels = {
+      pending: "Pending",
+      approved: "Accepted",
+      rejected: "Rejected"
+    };
+    const formatApplicationDate = (value) => {
+      const date = new Date(value);
+      return Number.isNaN(date.getTime())
+        ? "Not available"
+        : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    };
+    const formatApplicationBudget = (value) => {
+      if (value === null || value === undefined || value === "") return "—";
+      const amount = Number(value);
+      return Number.isFinite(amount)
+        ? new Intl.NumberFormat(undefined, { style: "currency", currency: "PHP" }).format(amount)
+        : String(value);
+    };
+    const createReportField = (label, value, wide = false) => {
+      const field = document.createElement("div");
+      if (wide) field.className = "application-review-field-wide";
+      const fieldLabel = document.createElement("span");
+      fieldLabel.className = "application-review-label";
+      fieldLabel.textContent = label;
+      const fieldValue = document.createElement("span");
+      fieldValue.className = "application-review-value";
+      fieldValue.textContent = value || "Not provided";
+      const term = document.createElement("dt");
+      term.append(fieldLabel);
+      const description = document.createElement("dd");
+      description.append(fieldValue);
+      field.append(term, description);
+      return field;
+    };
+
+    const loadSponsorApplicationHistory = async () => {
+      applicationHistoryStatus.textContent = "Loading applications...";
+      try {
+        if (!await sessionReady) return;
+        const pageSize = 100;
+        const firstPage = await api.request(`/applications?archive=all&page=1&pageSize=${pageSize}`);
+        const applications = [...firstPage.applications];
+        for (let page = 2; page <= firstPage.pagination.totalPages; page += 1) {
+          const result = await api.request(`/applications?archive=all&page=${page}&pageSize=${pageSize}`);
+          applications.push(...result.applications);
+        }
+
+        applicationsById.clear();
+        applicationHistoryRows.replaceChildren();
+        applications.forEach((application) => {
+          applicationsById.set(String(application.id), application);
+          const row = document.createElement("tr");
+          const values = [
+            formatApplicationDate(application.submitted_at),
+            formatApplicationBudget(application.proposed_amount),
+            application.category || "—",
+            statusLabels[application.status] || "Pending"
+          ];
+          values.forEach((value, index) => {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            if (index === 3) {
+              cell.dataset.status = application.status;
+            }
+            row.append(cell);
+          });
+
+          const actionCell = document.createElement("td");
+          const viewButton = document.createElement("button");
+          viewButton.type = "button";
+          viewButton.className = "application-history-view";
+          viewButton.dataset.applicationId = application.id;
+          viewButton.textContent = "View";
+          viewButton.setAttribute("aria-label", `View ${application.company_name || "sponsorship"} application`);
+          actionCell.append(viewButton);
+          row.append(actionCell);
+          applicationHistoryRows.append(row);
+        });
+
+        if (!applications.length) {
+          const row = document.createElement("tr");
+          const emptyCell = document.createElement("td");
+          emptyCell.colSpan = 5;
+          emptyCell.className = "application-history-empty";
+          emptyCell.textContent = "No applications have been submitted yet.";
+          row.append(emptyCell);
+          applicationHistoryRows.append(row);
+        }
+        applicationHistoryStatus.textContent = "";
+      } catch (error) {
+        applicationHistoryStatus.textContent = `Could not load application history: ${error.message}`;
+      }
+    };
+
+    applicationHistoryRows.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-application-id]");
+      if (!button) return;
+      const application = applicationsById.get(String(button.dataset.applicationId));
+      if (!application) {
+        applicationHistoryStatus.textContent = "Application details are no longer available. Refresh the page and try again.";
+        return;
+      }
+
+      button.disabled = true;
+      applicationHistoryStatus.textContent = "Loading application details...";
+      try {
+        const { history } = await api.request(`/applications/${encodeURIComponent(application.id)}/history`);
+        applicationHistoryDetails.replaceChildren();
+        applicationDecisionHistory.replaceChildren();
+        applicationHistoryDetails.append(
+          createReportField("Company / Sponsor", application.company_name),
+          createReportField("Representative", application.representative_name),
+          createReportField("Email Address", application.sponsor_email),
+          createReportField("Phone Number", application.sponsor_phone),
+          createReportField("Sponsorship Category", application.category),
+          createReportField("Proposed Amount", formatApplicationBudget(application.proposed_amount)),
+          createReportField("Application Status", statusLabels[application.status] || "Pending"),
+          createReportField("Date Submitted", formatApplicationDate(application.submitted_at)),
+          createReportField("Date Accepted", application.accepted_at
+            ? formatApplicationDate(application.accepted_at)
+            : "Not accepted"),
+          createReportField("Proposal Details", application.details, true)
+        );
+        if (application.budget_reference) {
+          const field = document.createElement("div");
+          field.className = "application-review-field-wide";
+          const label = document.createElement("span");
+          label.className = "application-review-label";
+          label.textContent = "Budget / Supporting Document";
+          const value = document.createElement("span");
+          value.className = "application-review-value";
+          if (application.has_budget_outline === true
+            || application.has_budget_outline === 1
+            || application.has_budget_outline === "1") {
+            const filename = document.createElement("span");
+            filename.textContent = application.budget_reference;
+            const previewButton = document.createElement("button");
+            previewButton.type = "button";
+            previewButton.className = "application-history-preview";
+            previewButton.dataset.applicationId = application.id;
+            const extension = application.budget_reference.split(".").pop().toLowerCase();
+            const mimeType = (application.budget_outline_mime_type || "").toLowerCase();
+            previewButton.textContent = mimeType === "application/pdf" || mimeType.startsWith("image/")
+              || ["pdf", "png", "jpg", "jpeg", "webp"].includes(extension)
+              ? "View"
+              : "Download";
+            value.append(filename, previewButton);
+          } else {
+            value.textContent = application.budget_reference;
+          }
+          field.append(label, value);
+          applicationHistoryDetails.append(field);
+        }
+
+        history.forEach((entry) => {
+          const item = document.createElement("li");
+          const statusText = statusLabels[entry.new_status] || entry.new_status;
+          item.textContent = `${statusText} — ${new Date(entry.changed_at).toLocaleString()}${entry.remarks ? `: ${entry.remarks}` : ""}`;
+          applicationDecisionHistory.append(item);
+        });
+        if (!history.length) {
+          const item = document.createElement("li");
+          item.textContent = "No decision changes recorded.";
+          applicationDecisionHistory.append(item);
+        }
+        applicationHistoryStatus.textContent = "";
+        applicationHistoryDialog.showModal();
+      } catch (error) {
+        applicationHistoryStatus.textContent = `Could not load application details: ${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    const closeFilePreview = () => {
+      applicationFilePreviewDialog.close();
+      applicationFilePreviewImage.removeAttribute("src");
+      applicationFilePreviewFrame.removeAttribute("src");
+      applicationFilePreviewImage.hidden = true;
+      applicationFilePreviewFrame.hidden = true;
+      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = null;
+    };
+    applicationFilePreviewClose.addEventListener("click", closeFilePreview);
+    applicationFilePreviewDialog.addEventListener("click", (event) => {
+      if (event.target === applicationFilePreviewDialog) closeFilePreview();
+    });
+    applicationFilePreviewDialog.addEventListener("close", () => {
+      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = null;
+      applicationFilePreviewImage.removeAttribute("src");
+      applicationFilePreviewFrame.removeAttribute("src");
+      applicationFilePreviewImage.hidden = true;
+      applicationFilePreviewFrame.hidden = true;
+    });
+
+    applicationHistoryDetails.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-application-id]");
+      if (!button) return;
+      button.disabled = true;
+      applicationHistoryStatus.textContent = "Loading submitted file...";
+      try {
+        const applicationId = button.dataset.applicationId;
+        const filePath = `/applications/${encodeURIComponent(applicationId)}/budget-outline`;
+        const application = applicationsById.get(String(applicationId));
+        applicationFilePreviewTitle.textContent =
+          application?.budget_reference || "Supporting document preview";
+        applicationFilePreviewStatus.textContent = "";
+        applicationFilePreviewImage.hidden = true;
+        applicationFilePreviewFrame.hidden = true;
+
+        const file = await api.download(filePath);
+        const mimeType = file.type.toLowerCase();
+        const extension = (application?.budget_reference || "").split(".").pop().toLowerCase();
+        const isPreviewable = mimeType === "application/pdf"
+          || mimeType.startsWith("image/")
+          || ["pdf", "png", "jpg", "jpeg", "webp"].includes(extension);
+        if (isPreviewable) {
+          if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+          previewObjectUrl = URL.createObjectURL(file);
+          if (mimeType === "application/pdf") {
+            applicationFilePreviewFrame.src = previewObjectUrl;
+            applicationFilePreviewFrame.hidden = false;
+          } else {
+            applicationFilePreviewImage.src = previewObjectUrl;
+            applicationFilePreviewImage.hidden = false;
+          }
+          applicationFilePreviewStatus.textContent = "Preview loaded.";
+          applicationFilePreviewDialog.showModal();
+        } else {
+          const downloadUrl = URL.createObjectURL(file);
+          const downloadLink = document.createElement("a");
+          downloadLink.href = downloadUrl;
+          downloadLink.download = application?.budget_reference || "supporting-document";
+          document.body.append(downloadLink);
+          downloadLink.click();
+          downloadLink.remove();
+          window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+          applicationHistoryStatus.textContent = "Download started.";
+        }
+        if (mimeType === "application/pdf" || mimeType.startsWith("image/")) {
+          applicationHistoryStatus.textContent = "";
+        }
+      } catch (error) {
+        applicationHistoryStatus.textContent = `Could not load the supporting document: ${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    applicationHistoryClose.addEventListener("click", () => applicationHistoryDialog.close());
+    applicationHistoryDialog.addEventListener("click", (event) => {
+      if (event.target === applicationHistoryDialog) applicationHistoryDialog.close();
+    });
+    applicationHistoryExport.addEventListener("click", () => {
+      const reportWindow = window.open("", "_blank");
+      if (!reportWindow) {
+        applicationHistoryStatus.textContent = "Allow pop-ups to export the application form.";
+        return;
+      }
+      const reportStyles = `
+        @page { margin: 16mm; }
+        html, body { margin: 0; padding: 0; color: #062332; font-family: Arial, Helvetica, sans-serif; }
+        .application-report-form { box-sizing: border-box; margin: 18px auto 24px; padding: 24px; border: 1px solid #062332cc; background: antiquewhite; width: 84%; min-height: 300px; border-radius: 24px; }
+        .application-review-title { margin: 0 0 18px; color: #062332; font-size: 18px; }
+        .application-review-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; margin: 0; }
+        .application-review-fields > div { min-width: 0; padding-bottom: 10px; border-bottom: 1px solid #bf8d50; }
+        .application-review-fields dt { margin-bottom: 5px; color: #4d7287; font-size: 13px; font-weight: bold; }
+        .application-review-fields dd { margin: 0; overflow-wrap: anywhere; color: #062332; line-height: 1.45; white-space: pre-wrap; }
+        .application-review-field-wide { grid-column: 1 / -1; }
+        .application-report-decisions h3 { margin: 16px 0 8px; font-size: 15px; }
+        .application-report-decisions ol { padding-left: 20px; }
+        .application-history-preview { display: none; }
+        @media print { .application-report-form { width: 100%; min-height: auto; margin: 0; } }
+      `;
+      reportWindow.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>AMITY GREENS Application Form</title><style>${reportStyles}</style></head><body>${applicationReportForm.outerHTML}</body></html>`);
+      reportWindow.document.close();
+      reportWindow.requestAnimationFrame(() => {
+        reportWindow.focus();
+        reportWindow.print();
+      });
+    });
+    loadSponsorApplicationHistory();
   }
 
   if (document.getElementById("account-name")) {
@@ -363,6 +693,13 @@
         date.dateTime = new Date(notification.created_at).toISOString();
         date.textContent = new Date(notification.created_at).toLocaleString();
         item.append(title, message, date);
+        if (notification.notification_type === "meeting_availability_published"
+          && notification.related_application_id) {
+          const chooseMeetingTime = document.createElement("a");
+          chooseMeetingTime.href = `scheduling-meeting.html?applicationId=${encodeURIComponent(notification.related_application_id)}`;
+          chooseMeetingTime.textContent = "Choose a meeting time";
+          item.append(chooseMeetingTime);
+        }
 
         if (!notification.read_at) {
           const markRead = document.createElement("button");

@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS calendar_events (
   location VARCHAR(255) NULL,
   category VARCHAR(100) NULL,
   application_id BIGINT UNSIGNED NULL,
+  availability_application_id BIGINT UNSIGNED NULL,
   starts_at DATETIME NOT NULL,
   ends_at DATETIME NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -119,7 +120,9 @@ CREATE TABLE IF NOT EXISTS calendar_events (
   UNIQUE KEY uq_calendar_google_event (google_event_id),
   KEY idx_calendar_starts_at (starts_at),
   KEY idx_calendar_application (application_id),
+  KEY idx_calendar_availability_application (availability_application_id),
   CONSTRAINT fk_calendar_event_application FOREIGN KEY (application_id) REFERENCES sponsorship_applications(id) ON DELETE SET NULL,
+  CONSTRAINT fk_calendar_availability_application FOREIGN KEY (availability_application_id) REFERENCES sponsorship_applications(id) ON DELETE CASCADE,
   CONSTRAINT fk_calendar_event_user FOREIGN KEY (created_by_user_id) REFERENCES users(id)
 );
 

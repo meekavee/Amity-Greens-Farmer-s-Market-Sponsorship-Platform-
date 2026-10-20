@@ -5,6 +5,7 @@ application to a Google Form through the included Apps Script bridge.
 
 ## Start the backend
 
+<<<<<<< HEAD
 On Windows, run `start-backend.bat` from the project root. This starts the API
 using the `npm start` script in this directory. Node.js 20 or newer and a
 configured `backend/.env` file are required; the API also needs its MySQL
@@ -46,6 +47,14 @@ compared on the server in constant time and is never returned to the browser.
 Do not use the example value or a short numeric code such as `141181`; a fixed
 short code is easier to guess. If the secret is missing or too short, organizer
 password reset is disabled and the API returns a configuration error.
+=======
+On Windows, run `start-backend.bat` from the project root. It checks for
+Node.js 20 or newer, installs any missing npm dependencies, and starts the API
+using the `npm start` script in this directory. If `backend/.env` is missing,
+the script copies `.env.example` there and exits so you can configure its
+required values before starting again. The API also needs its MySQL database
+available.
+>>>>>>> 19b09f7 (changed view to preview and download, fixed the scheduling for the organizer side)
 
 ## Database setup
 
@@ -55,9 +64,11 @@ using `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from
 `backend/.env`. For an existing database, apply only the migrations required
 for its current schema before starting the API, including
 `backend/database/migrations/20261018_archive_applications_after_30_days.sql`
-for automatic application archiving. Do not apply the obsolete single-day
-scheduling migration described below. `backend/database/sample-data.sql` is
-optional demo data and should not be loaded into production.
+for automatic application archiving and
+`backend/database/migrations/20261019_add_application_meeting_availability.sql`
+for application-specific meeting availability. Do not apply the obsolete
+single-day scheduling migration described below. `backend/database/sample-data.sql`
+is optional demo data and should not be loaded into production.
 
 ## Application retention and history
 
@@ -68,6 +79,10 @@ optional demo data and should not be loaded into production.
 - The Applications page includes active, archived, and all-application views.
   Expired pending applications are labelled as flagged; accepted and rejected
   records remain viewable in history.
+- Uploaded supporting documents can be previewed from each application's review
+  page and the sponsor's application history. PDF and image files use the
+  browser's native viewer; other file types download directly. Any file up to
+  5 MB can be uploaded.
 - The backend runs the archive check at startup, every six hours, and when
   application or dashboard history is requested. Existing databases need the
   migration above; a fresh database gets the archive columns from `schema.sql`.
@@ -87,20 +102,24 @@ optional demo data and should not be loaded into production.
 - The organizer's embedded date grid supports inclusive start/end date ranges.
   Month navigation and clickable date buttons select the range; click one date
   twice for a single-day schedule. Past dates are disabled.
-- Meetings have a start date/time and end date/time. The organizer can use the
-  calendar range picker, choose one start time, and set an end time. Every
-  occupied meeting date must be Monday through Thursday, and the meeting must
-  finish by 6:00 PM Asia/Manila. The same rules apply to published availability
-  and sponsor bookings. When an organizer opens the calendar or schedules a
-  meeting, future meetings that violate the weekday or closing-time rules are
-  moved to the next available Monday–Thursday period and the sponsor is
-  notified. Meetings that cannot be moved are reported for organizer follow-up.
-- Availability is published as separate one-hour slots: each selected start
-  time is created on every date in the selected inclusive range. Sponsors book
-  an individual slot, not the whole range. The availability picker disables
-  weekends, dates covered by all-day events, and time slots that overlap an
-  existing schedule. If existing calendar data cannot be loaded, saving stays
-  disabled.
+- All new sponsor meetings originate from an accepted application’s **Review
+  Application** page. The Calendar tab displays confirmed meetings but does not
+  create or reschedule them.
+- After acceptance, the organizer publishes application-specific availability
+  from `organizer-pov/schedule-availability.html`. Each selected start time
+  creates a one-hour slot on every date in the selected inclusive range.
+  Organizers choose the location; publishing replaces that application's
+  future, unbooked availability and notifies its sponsor.
+- Sponsors choose a specific published slot from
+  `sponsor-pov/scheduling-meeting.html`; the sponsor can only see availability
+  for an approved application they own. Booking atomically confirms the slot,
+  notifies the sponsor, and prevents a second meeting for that application.
+  Confirmed meetings can be canceled from the organizer's application
+  availability page, which notifies the sponsor.
+- Meetings and availability must be in the future, Monday through Thursday,
+  and finish by 6:00 PM Asia/Manila. All-day events block every occupied date,
+  and overlapping calendar entries are rejected. Google Calendar is optional;
+  when connected, a confirmed slot is added to the organizer's Google Calendar.
 - Budget plans and all-day calendar events also support inclusive date ranges.
   Their stored `ends_at` is exclusive (midnight after the final selected day),
   matching the Google Calendar all-day event convention. Creating or moving
@@ -110,9 +129,6 @@ optional demo data and should not be loaded into production.
   meetings and availability also block overlapping time ranges. The API
   rechecks conflicts when saving or booking, and an application can have only
   one scheduled meeting at a time.
-- Events are preferably scheduled Friday through Sunday. Organizers can still
-  choose weekdays after confirming the warning. The meeting and availability
-  location lists include the additional `Located Office` option.
 - The calendar shows multi-day timed and all-day events on every date they
   occupy. An event ending exactly at midnight does not occupy the following
   date. A legend, colored counts, event labels, and selected-day details
@@ -126,22 +142,23 @@ optional demo data and should not be loaded into production.
 ### Where the calendar behavior lives
 
 - `organizer-pov/schedule-availability.html` and
-  `redirectory/organizer.js` provide the clickable range picker, meeting start
-  and end time controls, and per-date availability-slot submissions.
-- `backend/src/server.js` validates meeting days and duration, checks calendar
-  conflicts, normalizes future meetings that violate the office schedule, and
-  protects the budget/event date range updates. Its section comments label the
-  API groups.
+  `redirectory/organizer.js` provide the accepted-application range picker and
+  batch availability publisher, plus confirmed-meeting cancellation.
+- `backend/src/server.js` validates meeting days and slot duration, checks
+  calendar conflicts, publishes application-scoped availability, and confirms
+  sponsor bookings.
 - `organizer-pov/Calendar.html`, `redirectory/organizer.js`, and
-  `organizer-pov/admin-perspective.css` add the Meeting/Event legend, distinct
+  `organizer-pov/admin-perspective.css` provide the read-only meeting view and
+  add the Meeting/Event legend, distinct
   navy/teal and dark-cream date markers, and matching labels on event details.
   The UI classifies an event with an application as a meeting; other calendar
   entries are displayed as events.
 - `organizer-pov/Dashboard.html` and `redirectory/organizer.js` render the
   database-backed monthly charts, recent application history, and Excel
   download control. The backend builds the `.xlsx` workbook with ExcelJS.
-- `redirectory/sponsor.js` books an organizer-published slot. The API checks
-  the slot again at booking time.
+- `redirectory/sponsor.js` filters organizer-published slots by the sponsor's
+  selected accepted application, preselects an application from notification
+  links, and books a chosen slot.
 
 ## Sponsor applications
 
