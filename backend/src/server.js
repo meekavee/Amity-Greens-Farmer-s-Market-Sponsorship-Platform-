@@ -57,6 +57,20 @@ const getUserGoogleCalendar = async (userId) => {
   return google.calendar({ version: "v3", auth: oauthClient });
 };
 
+const createNotification = async (executor, {
+  userId,
+  type,
+  title,
+  message,
+  applicationId = null,
+  calendarEventId = null
+}) => executor.execute(
+  `INSERT INTO notifications
+    (user_id, notification_type, title, message, related_application_id, related_calendar_event_id)
+   VALUES (?, ?, ?, ?, ?, ?)`,
+  [userId, type, title, message, applicationId, calendarEventId]
+);
+
 const findCalendarConflict = async (connection, startsAt, endsAt, excludeEventId = null) => {
   const excludedEventClause = excludeEventId === null ? "" : "AND id <> ?";
   const parameters = excludeEventId === null
@@ -1240,20 +1254,15 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
 
     if (applications[0].status !== status) {
       const isApproved = status === "approved";
-      await connection.execute(
-        `INSERT INTO notifications
-          (user_id, notification_type, title, message, related_application_id)
-         VALUES (?, ?, ?, ?, ?)`,
-        [
-          applications[0].sponsor_id,
-          `application_${status}`,
-          `Application ${status}`,
-          isApproved
-            ? "Your sponsorship application has been approved."
-            : "Your sponsorship application has been rejected.",
-          request.params.id
-        ]
-      );
+      await createNotification(connection, {
+        userId: applications[0].sponsor_id,
+        type: `application_${status}`,
+        title: `Application ${status}`,
+        message: isApproved
+          ? "Your sponsorship application has been approved."
+          : "Your sponsorship application has been rejected.",
+        applicationId: request.params.id
+      });
     }
 
     await connection.commit();
@@ -1310,19 +1319,34 @@ app.get("/api/calendar/status", requireAuth, requireRole("organizer"), async (re
 });
 
 app.get("/api/calendar/oauth2callback", async (request, response) => {
+  const clientOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5500";
+  let stateValidated = false;
+
   try {
-    const { code, state } = request.query;
+    const { code, error: authorizationError, state } = request.query;
     const stateData = jwt.verify(state, jwtSecret);
 
-    if (stateData.purpose !== "google-calendar" || !code) {
+    if (stateData.purpose !== "google-calendar") {
       return response.status(400).send("Invalid Google Calendar authorization response.");
+    }
+    stateValidated = true;
+    if (authorizationError || !code) {
+      return response.redirect(303, `${clientOrigin}/organizer-pov/Settings.html?calendar=error`);
     }
 
     const oauthClient = getGoogleOAuthClient();
     const { tokens } = await oauthClient.getToken(code);
 
-    if (!tokens.refresh_token) {
-      return response.status(400).send("Google did not return a refresh token. Disconnect the app in Google Account settings and try again.");
+    let refreshToken = tokens.refresh_token;
+    if (!refreshToken) {
+      const [storedTokens] = await pool.execute(
+        "SELECT refresh_token FROM google_calendar_tokens WHERE user_id = ?",
+        [stateData.sub]
+      );
+      refreshToken = storedTokens[0]?.refresh_token;
+    }
+    if (!refreshToken) {
+      return response.redirect(303, `${clientOrigin}/organizer-pov/Settings.html?calendar=missing-refresh-token`);
     }
 
     await pool.execute(
@@ -1332,16 +1356,18 @@ app.get("/api/calendar/oauth2callback", async (request, response) => {
         access_token = VALUES(access_token),
         refresh_token = VALUES(refresh_token),
         expiry_date = VALUES(expiry_date)`,
-      [stateData.sub, tokens.access_token || "", tokens.refresh_token, tokens.expiry_date || null]
+      [stateData.sub, tokens.access_token || "", refreshToken, tokens.expiry_date || null]
     );
 
-    const clientOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5500";
-    const applicationQuery = stateData.applicationId
-      ? `&applicationId=${encodeURIComponent(stateData.applicationId)}`
-      : "";
-    return response.redirect(303, `${clientOrigin}/organizer-pov/schedule-availability.html?calendar=connected${applicationQuery}`);
+    const destination = stateData.applicationId
+      ? `schedule-availability.html?calendar=connected&applicationId=${encodeURIComponent(stateData.applicationId)}`
+      : "Settings.html?calendar=connected";
+    return response.redirect(303, `${clientOrigin}/organizer-pov/${destination}`);
   } catch (error) {
     console.error(error);
+    if (stateValidated) {
+      return response.redirect(303, `${clientOrigin}/organizer-pov/Settings.html?calendar=error`);
+    }
     return response.status(400).send("Google Calendar connection failed.");
   }
 });
@@ -1423,17 +1449,14 @@ app.post("/api/calendar/meetings/normalize-weekdays", requireAuth, requireRole("
         hour: "numeric",
         minute: "2-digit"
       });
-      await connection.execute(
-        `INSERT INTO notifications
-          (user_id, notification_type, title, message, related_application_id, related_calendar_event_id)
-         VALUES (?, 'meeting_rescheduled', 'Sponsor meeting rescheduled', ?, ?, ?)`,
-        [
-          meeting.sponsor_id,
-          `Your meeting was moved to ${newMeetingTime}${meeting.location ? ` at ${meeting.location}` : ""} because the office is closed Friday through Sunday or after 6:00 PM.`,
-          meeting.application_id,
-          meeting.id
-        ]
-      );
+      await createNotification(connection, {
+        userId: meeting.sponsor_id,
+        type: "meeting_rescheduled",
+        title: "Sponsor meeting rescheduled",
+        message: `Your meeting was moved to ${newMeetingTime}${meeting.location ? ` at ${meeting.location}` : ""} because the office is closed Friday through Sunday or after 6:00 PM.`,
+        applicationId: meeting.application_id,
+        calendarEventId: meeting.id
+      });
       movedMeetings.push({ ...meeting, ...nextPeriod });
     }
     await connection.commit();
@@ -1567,16 +1590,13 @@ app.post("/api/calendar/availability", requireAuth, requireRole("organizer"), as
       const firstDate = getManilaDateKey(firstSlot.startsAt);
       const lastDate = getManilaDateKey(lastSlot.startsAt);
       const dateRange = firstDate === lastDate ? firstDate : `${firstDate} to ${lastDate}`;
-      await connection.execute(
-        `INSERT INTO notifications
-          (user_id, notification_type, title, message, related_application_id)
-         VALUES (?, 'meeting_availability_published', 'Meeting times are available', ?, ?)`,
-        [
-          application.sponsor_id,
-          `The organizer published ${normalizedSlots.length} meeting time(s) for your accepted ${application.company_name} sponsorship application (${dateRange}). Visit Schedule Meeting to choose and confirm a time.`,
-          application.id
-        ]
-      );
+      await createNotification(connection, {
+        userId: application.sponsor_id,
+        type: "meeting_availability_published",
+        title: "Meeting times are available",
+        message: `The organizer published ${normalizedSlots.length} meeting time(s) for your accepted sponsorship application. Choose and confirm a meeting schedule.`,
+        applicationId: application.id
+      });
 
       await connection.commit();
       return response.status(201).json({ created: normalizedSlots.length });
@@ -1636,7 +1656,7 @@ app.get("/api/calendar/meetings", requireAuth, requireRole("sponsor"), async (re
   try {
     await archiveExpiredApplications();
     const [meetings] = await pool.execute(
-      `SELECT events.id AS meeting_id, events.starts_at, events.ends_at,
+      `SELECT events.id AS meeting_id, events.starts_at, events.ends_at, events.location,
               applications.id AS application_id,
               COALESCE(applications.company_name, applications.representative_name) AS sponsor_name
        FROM calendar_events AS events
@@ -1739,17 +1759,14 @@ app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponso
         hour: "numeric",
         minute: "2-digit"
       });
-      await connection.execute(
-        `INSERT INTO notifications
-          (user_id, notification_type, title, message, related_application_id, related_calendar_event_id)
-         VALUES (?, 'meeting_scheduled', 'Sponsor meeting confirmed', ?, ?, ?)`,
-        [
-          request.user.sub,
-          `Your sponsorship meeting is confirmed for ${meetingTime}${slot.location ? ` at ${slot.location}` : ""}.`,
-          application.id,
-          slot.id
-        ]
-      );
+      await createNotification(connection, {
+        userId: request.user.sub,
+        type: "meeting_scheduled",
+        title: "Sponsor meeting confirmed",
+        message: `Your sponsorship meeting is confirmed for ${meetingTime}${slot.location ? ` at ${slot.location}` : ""}.`,
+        applicationId: application.id,
+        calendarEventId: slot.id
+      });
       bookedSlot = slot;
       await connection.commit();
     } catch (error) {
@@ -1936,17 +1953,14 @@ app.post("/api/calendar/meetings", requireAuth, requireRole("organizer"), async 
         hour: "numeric",
         minute: "2-digit"
       });
-      await connection.execute(
-        `INSERT INTO notifications
-          (user_id, notification_type, title, message, related_application_id, related_calendar_event_id)
-         VALUES (?, 'meeting_scheduled', 'Sponsor meeting scheduled', ?, ?, ?)`,
-        [
-          application.sponsor_id,
-          `Your sponsorship meeting is scheduled for ${meetingTime}${location.trim() ? ` at ${location.trim()}` : ""}.`,
-          application.id,
-          result.insertId
-        ]
-      );
+      await createNotification(connection, {
+        userId: application.sponsor_id,
+        type: "meeting_scheduled",
+        title: "Sponsor meeting scheduled",
+        message: `Your sponsorship meeting is scheduled for ${meetingTime}${location.trim() ? ` at ${location.trim()}` : ""}.`,
+        applicationId: application.id,
+        calendarEventId: result.insertId
+      });
       await connection.commit();
 
       return response.status(201).json({
@@ -2067,17 +2081,14 @@ app.put("/api/calendar/meetings/:id", requireAuth, requireRole("organizer"), asy
           hour: "numeric",
           minute: "2-digit"
         });
-        await connection.execute(
-          `INSERT INTO notifications
-            (user_id, notification_type, title, message, related_application_id, related_calendar_event_id)
-           VALUES (?, 'meeting_rescheduled', 'Sponsor meeting rescheduled', ?, ?, ?)`,
-          [
-            event.sponsor_id,
-            `Your sponsorship meeting has been rescheduled to ${meetingTime}${location.trim() ? ` at ${location.trim()}` : ""}.`,
-            event.application_id,
-            request.params.id
-          ]
-        );
+        await createNotification(connection, {
+          userId: event.sponsor_id,
+          type: "meeting_rescheduled",
+          title: "Sponsor meeting rescheduled",
+          message: `Your sponsorship meeting has been rescheduled to ${meetingTime}${location.trim() ? ` at ${location.trim()}` : ""}.`,
+          applicationId: event.application_id,
+          calendarEventId: request.params.id
+        });
       }
       await connection.commit();
       return response.json({
@@ -2131,16 +2142,13 @@ app.delete("/api/calendar/meetings/:id", requireAuth, requireRole("organizer"), 
       hour: "numeric",
       minute: "2-digit"
     });
-    await connection.execute(
-      `INSERT INTO notifications
-        (user_id, notification_type, title, message, related_application_id)
-       VALUES (?, 'meeting_canceled', 'Sponsor meeting canceled', ?, ?)`,
-      [
-        event.sponsor_id,
-        `Your sponsorship meeting scheduled for ${meetingTime} has been canceled by the organizer. Contact the organizer to arrange a new time.`,
-        event.application_id
-      ]
-    );
+    await createNotification(connection, {
+      userId: event.sponsor_id,
+      type: "meeting_canceled",
+      title: "Sponsor meeting canceled",
+      message: `Your sponsorship meeting scheduled for ${meetingTime} has been canceled by the organizer. Contact the organizer to arrange a new time.`,
+      applicationId: event.application_id
+    });
     await connection.execute("DELETE FROM calendar_events WHERE id = ?", [request.params.id]);
     await connection.commit();
   } catch (error) {

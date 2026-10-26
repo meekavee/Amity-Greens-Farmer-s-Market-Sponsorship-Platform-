@@ -125,6 +125,56 @@
     });
   }
 
+  const googleCalendarSettingsStatus = document.getElementById("google-calendar-settings-status");
+  const googleCalendarSettingsConnect = document.getElementById("google-calendar-settings-connect");
+
+  if (googleCalendarSettingsStatus && googleCalendarSettingsConnect && api) {
+    const calendarResult = new URLSearchParams(window.location.search).get("calendar");
+    const callbackNotice = {
+      connected: "Google Calendar authentication was refreshed.",
+      error: "Google Calendar authorization was not completed. You can try again below.",
+      "missing-refresh-token": "Google did not provide a refresh token. Try again, or remove this app from your Google Account access and reconnect."
+    }[calendarResult];
+    const refreshGoogleCalendarSettings = async () => {
+      const { configured, connected } = await api.request("/calendar/status");
+      googleCalendarSettingsConnect.disabled = !configured;
+      const buttonLabel = !configured
+        ? "Google Calendar unavailable"
+        : connected ? "Reconnect Google Calendar" : "Connect Google Calendar";
+      const connectionMessage = !configured
+        ? "Google Calendar authentication is not configured by the platform. Contact the administrator."
+        : connected
+          ? "Google Calendar credentials are connected. Reconnect here if calendar synchronization reports an authorization problem."
+          : "Google Calendar is not connected. Connect your account to restore calendar synchronization.";
+      googleCalendarSettingsConnect.textContent = buttonLabel;
+      googleCalendarSettingsStatus.textContent = callbackNotice
+        ? `${callbackNotice} ${connectionMessage}`
+        : connectionMessage;
+    };
+
+    googleCalendarSettingsConnect.addEventListener("click", async () => {
+      googleCalendarSettingsConnect.disabled = true;
+      googleCalendarSettingsStatus.textContent = "Opening Google authorization...";
+      try {
+        const { authorizationUrl } = await api.request("/calendar/connect");
+        window.location.assign(authorizationUrl);
+      } catch (error) {
+        googleCalendarSettingsStatus.textContent = error.message;
+        googleCalendarSettingsConnect.disabled = false;
+      }
+    });
+
+    organizerSessionReady.then(async (authorized) => {
+      if (!authorized) return;
+      try {
+        await refreshGoogleCalendarSettings();
+      } catch (error) {
+        googleCalendarSettingsStatus.textContent = error.message;
+        googleCalendarSettingsConnect.disabled = true;
+      }
+    });
+  }
+
   const dashboardBudgetTotal = document.getElementById("overall-budget-total");
   const sponsorBudgetList = document.getElementById("sponsor-budget-list");
 
@@ -418,7 +468,7 @@
         renderApprovalChart(months);
         renderActivityChart(months);
         renderDashboardHistory(history);
-        dashboardReportStatus.textContent = "Dashboard data is live from the platform database.";
+        dashboardReportStatus.textContent = "";
         dashboardExcelButton.disabled = false;
       } catch (error) {
         showChartMessage(approvalChartContainer, "Could not load approval-rate data.");
@@ -1974,7 +2024,6 @@
     });
   }
 
-  const connectCalendarButton = document.getElementById("connect-google-calendar");
   const saveAvailabilityButton = document.getElementById("save-availability");
   const calendarStatus = document.getElementById("calendar-connection-status");
   const availabilityDate = document.getElementById("availability-date");
@@ -1993,11 +2042,10 @@
 
   if (saveAvailabilityButton && calendarStatus && !linkedApplicationId) {
     saveAvailabilityButton.disabled = true;
-    connectCalendarButton.disabled = true;
     calendarStatus.textContent = "Manage meeting availability from an accepted application’s Review Application page.";
   }
 
-  if (connectCalendarButton && saveAvailabilityButton && calendarStatus && availabilityDate && availabilityEndDate
+  if (saveAvailabilityButton && calendarStatus && availabilityDate && availabilityEndDate
     && availabilityCalendarGrid && availabilityMonthLabel && previousAvailabilityMonthButton
     && nextAvailabilityMonthButton && selectedAvailabilityDateLabel && linkedApplicationId
     && availabilityPublishedDialog && availabilityPublishedOkButton && api?.getToken()) {
@@ -2284,21 +2332,6 @@
       saveAvailabilityButton.disabled = true;
     });
 
-    const loadCalendarStatus = async () => {
-      const { configured, connected } = await api.request("/calendar/status");
-      if (availabilityEventsError) {
-        calendarStatus.dataset.state = "error";
-        calendarStatus.textContent = `Could not load existing schedules. Scheduling is disabled until conflicts can be checked: ${availabilityEventsError}`;
-      }
-
-      connectCalendarButton.disabled = !configured;
-      connectCalendarButton.textContent = "Connect Google Calendar";
-      saveAvailabilityButton.disabled = !availabilityEventsReady || !linkedApplicationReady || Boolean(linkedMeeting);
-      if (!availabilityEventsError) {
-        calendarStatus.textContent = "";
-      }
-    };
-
     cancelSponsorMeetingButton.addEventListener("click", async () => {
       if (!linkedMeeting || !window.confirm("Cancel this confirmed sponsor meeting? The sponsor will be notified.")) return;
       cancelSponsorMeetingButton.disabled = true;
@@ -2316,21 +2349,6 @@
         calendarStatus.dataset.state = "error";
       } finally {
         cancelSponsorMeetingButton.disabled = false;
-      }
-    });
-
-    connectCalendarButton.addEventListener("click", async () => {
-      connectCalendarButton.disabled = true;
-      calendarStatus.textContent = "Opening Google authorization...";
-
-      try {
-        const { authorizationUrl } = await api.request(
-          `/calendar/connect?applicationId=${encodeURIComponent(linkedApplicationId)}`
-        );
-        window.location.assign(authorizationUrl);
-      } catch (error) {
-        calendarStatus.textContent = error.message;
-        connectCalendarButton.disabled = false;
       }
     });
 
@@ -2413,11 +2431,6 @@
       }
     });
 
-    loadCalendarStatus().catch((error) => {
-      calendarStatus.textContent = error.message;
-      connectCalendarButton.disabled = true;
-      saveAvailabilityButton.disabled = !availabilityEventsReady || !linkedApplicationReady || Boolean(linkedMeeting);
-    });
   }
 
   document.addEventListener("click", (event) => {

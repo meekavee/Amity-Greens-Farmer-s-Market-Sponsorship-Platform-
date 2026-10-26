@@ -52,7 +52,7 @@ body{
   border-radius: 7px 0 0 7px;
   width: 83.5dvw;
   height: 100dvh;
-  background-color: #eec894;
+  background-color: antiquewhite;
   color: #bf8d50;
   box-shadow: -2px 0 2px 3px #062332cc;
   overflow-y: auto;
@@ -120,6 +120,57 @@ body{
   text-align: center;
 }
 
+.organizer-settings-page {
+  box-sizing: border-box;
+  padding: 120px 24px 32px;
+}
+
+.organizer-settings-card {
+  width: min(720px, 90%);
+  margin: 10dvh auto;
+  padding: 28px;
+  box-sizing: border-box;
+  color: #093349;
+  background: #eec894;
+  border: 1px solid #093349;
+  border-radius: 10px;
+}
+
+.organizer-settings-card h2,
+.google-calendar-settings h3 {
+  margin-top: 0;
+}
+
+.google-calendar-settings {
+  padding: 20px;
+  background: antiquewhite;
+  border-radius: 8px;
+}
+
+#google-calendar-settings-status,
+.organizer-settings-hint {
+  margin-bottom: 16px;
+}
+
+#google-calendar-settings-connect {
+  padding: 10px 16px;
+  color: antiquewhite;
+  background: #093349;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+#google-calendar-settings-connect:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.organizer-settings-hint {
+  margin-top: 14px;
+  font-size: 0.9rem;
+}
+
 .drawer p {
   text-align: center;
   font-weight: bold;
@@ -162,7 +213,7 @@ body{
   top: 20%;
   width: 400px;
   height: 30px;
-  background-color: antiquewhite;
+  background-color: white;
   border: 1px solid #062332;
   border-radius: 20px;
   margin-left: 4%;
@@ -205,7 +256,7 @@ body{
 .pending-dashboard,
 .budget-dashboard {
   border: 1px solid #062332;
-  background-color: antiquewhite;
+  background-color: #eed3ad;
   box-shadow: 0 0 5px 0 #093349;
   text-align: center;
   width: 200px;
@@ -245,7 +296,7 @@ body{
   gap: 15px;
   border: 1px solid #062332;
   border-radius: 35px;
-  background-color: antiquewhite;
+  background-color: #eed3ad;
   box-shadow: 0 0 5px 0 #093349;
   position: relative;
 }
@@ -260,7 +311,7 @@ body{
   border: 2px solid #4d7287;
   border-radius: 35px;
   color: #062332;
-  background-color: antiquewhite;
+  background-color: white;
 }
 
 .bysponsor-budget:hover {
@@ -323,7 +374,7 @@ body{
   justify-self: center;
   gap: 20px;
   border: 1px solid #062332cc;
-  background-color: antiquewhite;
+  background-color: #eed3ad;
   box-shadow: 0 0 5px 0 #093349;
   width: 100%;
   min-height: 370px;
@@ -409,7 +460,7 @@ body{
 .activity-history {
   margin: 0;
   border: 1px solid #062332cc;
-  background-color: antiquewhite;
+  background-color: #eed3ad;
   box-shadow: 0 0 5px 0 #093349;
   width: 100%;
   min-height: 260px;
@@ -471,7 +522,7 @@ body{
   margin: -1% 5% 5% 6.5%;
   margin-top: 0;
   border: 1px solid #062332cc;
-  background-color: antiquewhite;
+  background-color: white;
   box-shadow: 0 0 3px 0 #093349;
   width: 71dvw;
   min-height: 200px;
@@ -502,14 +553,14 @@ body{
   position: sticky;
   top: 0;
   z-index: 1;
-  background-color: antiquewhite;
+  background-color: #eed3ad;
 }
 
 .to-review th,
 .to-review td {
  padding: 0 5px 0 0;
   text-align: start;
-  border-bottom: 0.5px solid #bf8d50;
+  border-bottom: 0.5px solid #9caeb5;
   text-align: center;
 }
 
@@ -566,7 +617,7 @@ body{
   padding: 18px 22px;
   border: 1px solid #062332cc;
   border-radius: 24px;
-  background: antiquewhite;
+  background: white;
   box-shadow: 0 0 3px 0 #093349;
 }
 
@@ -650,12 +701,12 @@ body{
 
 .budget-balance-card {
   background: #093349cc;
-  color: antiquewhite;
+  color: white;
 }
 
 .budget-balance-card h2,
 #budget-current-balance {
-  color: antiquewhite;
+  color: white;
 }
 
 #budget-current-balance {
@@ -797,7 +848,7 @@ table .date {
   padding: 0 14px;
   border: 1px solid #062332;
   border-radius: 20px;
-  background-color: antiquewhite;
+  background-color: white;
   color: #062332;
   box-shadow: 0 0 5px 0 #093349;
 }
@@ -823,7 +874,7 @@ table .date {
   padding: 0 10px;
   border: 1px solid #062332;
   border-radius: 6px;
-  background-color: antiquewhite;
+  background-color: white;
   color: #062332;
 }
 
@@ -897,7 +948,7 @@ table .date {
   padding: 0 14px;
   border: 1px solid #062332;
   border-radius: 20px;
-  background: antiquewhite;
+  background: white;
   color: #062332;
   box-shadow: 0 0 5px 0 #093349;
   margin-left: -8%;
@@ -916,7 +967,7 @@ table .date {
   padding: 12px 14px;
   border: 1px solid #c89b62;
   border-radius: 6px;
-  background: antiquewhite;
+  background: white;
 }
 
 .calendar-summary h3 {
@@ -946,7 +997,7 @@ table .date {
   box-sizing: border-box;
   border: 1px solid #c89b62;
   border-radius: 8px;
-  background: antiquewhite;
+  background: white;
   box-shadow: 0 2px 8px #06233218;
 }
 
@@ -1758,7 +1809,7 @@ table .date {
   margin: 18px 8% 24px;
   padding: 24px;
   border: 1px solid #062332cc;
-  background-color: antiquewhite;
+  background-color: #eed3ad;
   box-shadow: 0 0 3px 0 #093349;
   width: 84%;
   min-height: 300px;
@@ -1931,7 +1982,7 @@ table .date {
   border: 1px solid #093349;
   border-radius: 6px;
   color: #062332;
-  background-color: antiquewhite;
+  background-color: #eed3ad;
   font-weight: bold;
   text-decoration: none;
 }
@@ -1947,7 +1998,7 @@ table .date {
   border: 1px solid #9a1a1a;
   border-radius: 6px;
   color: #9a1a1a;
-  background-color: antiquewhite;
+  background-color: #eed3ad;
   font-weight: bold;
 }
 
