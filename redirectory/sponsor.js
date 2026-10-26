@@ -433,29 +433,27 @@
         }
         meetingStatus.textContent = "";
         meetings.forEach((meeting) => {
-          const sponsorName = meeting.sponsor_name || "Sponsor";
-          const row = document.createElement("tr");
-          const meetingId = document.createElement("td");
-          const compactSponsorName = sponsorName.replace(/\s/g, "");
-          const applicationId = String(meeting.application_id).padStart(3, "0");
-          meetingId.textContent = `#${compactSponsorName}${applicationId}`;
-          const meetingDate = document.createElement("td");
-          meetingDate.textContent = new Date(meeting.starts_at).toLocaleDateString(undefined, {
-            weekday: "long",
+          const meetingCard = document.createElement("article");
+          meetingCard.className = "meeting-card";
+          const meetingDateTime = document.createElement("p");
+          meetingDateTime.className = "meeting-date-time";
+          meetingDateTime.textContent = `${new Date(meeting.starts_at).toLocaleDateString(undefined, {
             year: "numeric",
             month: "long",
             day: "numeric"
-          });
-          const meetingTime = document.createElement("td");
-          meetingTime.textContent = `${new Date(meeting.starts_at).toLocaleTimeString(undefined, {
+          })} – ${new Date(meeting.starts_at).toLocaleTimeString(undefined, {
             hour: "numeric",
             minute: "2-digit"
           })}–${new Date(meeting.ends_at).toLocaleTimeString(undefined, {
             hour: "numeric",
             minute: "2-digit"
           })}`;
-          row.append(meetingId, meetingDate, meetingTime);
-          meetingList.append(row);
+          const meetingLocation = document.createElement("p");
+          meetingLocation.className = "meeting-location";
+          meetingLocation.textContent = meeting.location || "";
+          meetingCard.append(meetingDateTime);
+          if (meeting.location) meetingCard.append(meetingLocation);
+          meetingList.append(meetingCard);
         });
       } catch (error) {
         meetingStatus.textContent = `Could not load meetings: ${error.message}`;

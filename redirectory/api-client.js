@@ -161,7 +161,7 @@
     return payload;
   };
 
-  const download = async (path) => {
+   const download = async (path) => {
     const token = localStorage.getItem(tokenStorageKey);
     const response = await fetch(`${apiBaseUrl}${path}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
