@@ -356,8 +356,8 @@ body:not(#profile) {
   height: 42px;
   border: 0;
   border-radius: 50%;
-  background-color: ##eed3ad66;
-  color: ##eed3ad;
+  background-color: #eed3ad66;
+  color: #eed3ad;
   transform: translateY(-50%);
   cursor: pointer;
 }
@@ -713,12 +713,12 @@ footer br + br {
 
 .sponsor-form {
   background-color: #eed3ad;
-  margin-top: 10%;
+  margin-top: 20%;
   padding-bottom: 50px;
   border: 1px solid #062230;
   border-radius: 5px;
   top: 0;
-  width: 70dvw;
+  width: 60dvw;
   max-width: 95dvw;
   box-shadow: 0 0 5px 0 #062230;
 }
@@ -729,7 +729,7 @@ footer br + br {
   font-size: 25px;
   font-weight: bold;
   margin: 50px 0 px 0;
-  padding-left: 12%;
+  padding-left: 6%;
   padding-bottom: 50px;
   gap: 10px;
 }
@@ -776,6 +776,7 @@ footer br + br {
 }
 
 .submit {
+  display: block;
   font-size: 25px;
   width: 10%;
   height: 1%;
