@@ -7,9 +7,8 @@
     <link rel="icon" type="image/x-icon" href="../organizer-pov/favicon%20(1).ico">
     <link rel="stylesheet" href="authentication.css"/>
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
-    <script src="../redirectory/api-client.js" defer></script>
-    <script src="../redirectory/api-client.js" defer></script>
-    <script src="../redirectory/authentication.js" defer></script>
+    <script src="../redirectory/api-client.js?v=20261104-system-dialogs" defer></script>
+    <script src="../redirectory/authentication.js?v=20261104-system-dialogs" defer></script>
 </head>
 <body>
         <div class="side-img">
@@ -34,9 +33,9 @@
     
             <form action="/verify-email" method="POST" class="verification-popup">
                 <h3 class="forgotpass">Verify Your Email</h3>
-                <p id="verification-message">A verification code has been sent to your email address.</p>
+                <p id="verification-message" role="status" aria-live="polite">Enter the code sent to your email. If you requested it within the last 30 minutes, use that same code; another email is sent only after it expires.</p>
             
-            <div class="f-pass">   <label for="code" class="verify">Enter the 6-digit code sent to your Gmail<br>
+            <div class="f-pass"><label for="code" class="verify">Enter the 6-digit code sent to your email<br>
             <input type="text" id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required><br></label>
             </div> 
 

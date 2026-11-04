@@ -22,12 +22,15 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id BIGINT UNSIGNED NOT NULL,
   token_hash CHAR(64) NOT NULL,
+  purpose ENUM('email_verification', 'password_reset') NOT NULL DEFAULT 'email_verification',
   expires_at DATETIME NOT NULL,
   used_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_email_verification_token_hash (token_hash),
   KEY idx_email_verification_user (user_id),
+  KEY idx_email_verification_purpose (user_id, purpose, used_at),
+  KEY idx_email_verification_created_at (created_at),
   CONSTRAINT fk_email_verification_tokens_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -63,9 +66,6 @@ CREATE TABLE IF NOT EXISTS sponsorship_applications (
   status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
   archived_at DATETIME NULL,
   archive_reason ENUM('pending_timeout', 'resolved_timeout') NULL,
-  google_form_sync_status ENUM('not_configured', 'synced', 'failed') NOT NULL DEFAULT 'not_configured',
-  google_form_response_id VARCHAR(255) NULL,
-  google_form_sync_error VARCHAR(500) NULL,
   submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

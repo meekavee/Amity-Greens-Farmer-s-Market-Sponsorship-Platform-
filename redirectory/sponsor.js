@@ -540,7 +540,7 @@
           encodedBudgetFile = String(dataUrl).split(",")[1];
         }
 
-        const { googleFormSync } = await api.request("/applications", {
+        await api.request("/applications", {
           method: "POST",
           body: JSON.stringify({
             companyName: document.getElementById("sponsor-name")?.value.trim(),
@@ -562,13 +562,7 @@
           })
         });
 
-        if (googleFormSync?.status === "synced") {
-          alert("Sponsorship application submitted and synced to the Google Form.");
-        } else if (googleFormSync?.status === "failed") {
-          alert(`Application saved, but Google Form sync failed: ${googleFormSync.error}`);
-        } else {
-          alert("Sponsorship application submitted and saved. Google Form sync is not configured.");
-        }
+        await window.amityGreensDialog.alert("Sponsorship application submitted and saved.");
         window.location.href = "frontpage.html";
       } catch (error) {
         submissionStatus.textContent = error.message;
@@ -603,9 +597,9 @@
   }
 
   if (confirmDelete) {
-    confirmDelete.addEventListener("click", () => {
+    confirmDelete.addEventListener("click", async () => {
       closeDeleteModal();
-      alert("Account deleted.");
+      await window.amityGreensDialog.alert("Account deleted.");
       window.location.href = "../Authentication/sign-in.html";
     });
   }

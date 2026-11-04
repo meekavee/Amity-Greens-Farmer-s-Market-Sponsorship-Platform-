@@ -8,7 +8,6 @@ const ExcelJS = require("exceljs");
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const mysql = require("mysql2/promise");
-const nodemailer = require("nodemailer");
 const { google } = require("googleapis");
 
 const app = express();
@@ -187,20 +186,6 @@ const isValidMeetingPeriod = (startsAt, endsAt) =>
 const createManilaDateTime = (dateKey, timeParts) =>
   new Date(`${dateKey}T${timeParts}+08:00`);
 
-// Optional email verification delivery and allowed frontend origins.
-const mailer = process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD
-  ? nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: process.env.GMAIL_USER,
-      pass: process.env.GMAIL_APP_PASSWORD
-    }
-  })
-  : null;
-
-const developmentOtpEnabled = process.env.NODE_ENV !== "production"
-  && process.env.EMAIL_VERIFICATION_MODE === "development";
-
 const allowedOrigins = new Set([
   process.env.CLIENT_ORIGIN,
   "http://localhost:5500",
@@ -281,43 +266,164 @@ const hashVerificationToken = (token) => crypto
   .update(token)
   .digest("hex");
 
+const getOrganizerPasswordResetSecret = () => {
+  const secret = process.env.ORGANIZER_PASSWORD_RESET_SECRET;
+  const secretLength = typeof secret === "string" ? Buffer.byteLength(secret, "utf8") : 0;
+  return secretLength >= 16 && secretLength <= 128
+    ? secret
+    : null;
+};
+
+const isValidOrganizerPasswordResetSecret = (candidate, expected) => {
+  if (typeof candidate !== "string") return false;
+  const candidateBuffer = Buffer.from(candidate, "utf8");
+  const expectedBuffer = Buffer.from(expected, "utf8");
+  return candidateBuffer.length <= 128
+    && candidateBuffer.length === expectedBuffer.length
+    && crypto.timingSafeEqual(candidateBuffer, expectedBuffer);
+};
+
 const createVerificationToken = () => String(crypto.randomInt(100000, 1000000));
 
-const sendVerificationEmail = async (email, token) => {
-  if (!mailer) {
-    throw new Error("Gmail is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD in backend/.env.");
+const sendVerificationEmail = async (email, token, purpose = "email_verification") => {
+  if (!process.env.BREVO_API_KEY) {
+    throw new Error("Brevo is not configured. Set BREVO_API_KEY in backend/.env.");
   }
 
-  await mailer.sendMail({
-    from: `Amity Greens <${process.env.GMAIL_USER}>`,
-    to: email,
-    subject: "Verify your Amity Greens account",
-    text: `Your Amity Greens verification code is ${token}. It expires in 30 minutes.`,
-    html: `<p>Your Amity Greens verification code is:</p><h2>${token}</h2><p>This code expires in 30 minutes.</p>`
+  const isPasswordReset = purpose === "password_reset";
+  const subject = isPasswordReset
+    ? "AMITY Greens – Password Reset Code"
+    : "AMITY Greens – Email Verification Code";
+  const intro = isPasswordReset
+    ? "To reset your AMITY Greens account password, use the code below:"
+    : "To verify your email address and secure your account, please use the verification code below:";
+  const completion = isPasswordReset
+    ? "Enter this code on the AMITY Greens website to reset your password."
+    : "Enter this code on the AMITY Greens website to complete your email verification.";
+
+  const brevoResponse = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": process.env.BREVO_API_KEY,
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify({
+      sender: {
+        name: process.env.BREVO_SENDER_NAME || "AMITY Greens",
+        email: process.env.BREVO_SENDER_EMAIL || organizerEmail
+      },
+      to: [{ email }],
+      subject,
+      textContent: [
+        "Welcome to AMITY Greens!",
+        "",
+        isPasswordReset
+          ? "We received a request to reset your password."
+          : "Thank you for joining AMITY Greens!",
+        "",
+        intro,
+        "",
+        `Your ${isPasswordReset ? "Password Reset" : "Verification"} Code: ${token}`,
+        "",
+        completion,
+        "This code expires in 30 minutes.",
+        "",
+        "Please do not share this code with anyone.",
+        "",
+        "Thank you for being part of AMITY Greens!",
+        "",
+        "AMITY Greens Team"
+      ].join("\n"),
+      htmlContent: `
+        <main style="font-family: Arial, sans-serif; color: #26352b; line-height: 1.6; max-width: 600px; margin: 0 auto;">
+          <h2 style="color: #2f6b3b;">Welcome to AMITY Greens! 🌿</h2>
+          <p>${isPasswordReset ? "We received a request to reset your password." : "Thank you for joining AMITY Greens!"}</p>
+          <p>${intro}</p>
+          <p style="font-size: 18px; font-weight: bold;">Your ${isPasswordReset ? "Password Reset" : "Verification"} Code: <span style="color: #2f6b3b; letter-spacing: 3px;">${token}</span></p>
+          <p>${completion}</p>
+          <p>This code expires in 30 minutes.</p>
+          <p>Please do not share this code with anyone.</p>
+          <p>Thank you for being part of AMITY Greens!</p>
+          <p><strong>AMITY Greens Team</strong></p>
+        </main>
+      `
+    }),
+    signal: AbortSignal.timeout(15000)
   });
+
+  if (!brevoResponse.ok) {
+    const errorDetails = (await brevoResponse.text()).slice(0, 500);
+    throw new Error(`Brevo email delivery failed with HTTP ${brevoResponse.status}: ${errorDetails}`);
+  }
 };
 
 // Email verification token lifecycle and application lookup helpers.
-const issueVerificationToken = async (userId, email) => {
-  const token = createVerificationToken();
-  const tokenHash = hashVerificationToken(token);
+const issueVerificationToken = async (userId, email, purpose = "email_verification") => {
+  const connection = await pool.getConnection();
+  let transactionStarted = false;
 
-  await pool.execute(
-    "UPDATE email_verification_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL",
-    [userId]
-  );
-  await pool.execute(
-    `INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
-     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))`,
-    [userId, tokenHash]
-  );
+  try {
+    await connection.beginTransaction();
+    transactionStarted = true;
 
-  if (developmentOtpEnabled) {
-    return token;
+    const [users] = await connection.execute(
+      "SELECT id FROM users WHERE id = ? FOR UPDATE",
+      [userId]
+    );
+    if (users.length === 0) {
+      throw new Error("Cannot issue an email code for a missing user.");
+    }
+
+    await connection.execute(
+      `UPDATE email_verification_tokens
+       SET used_at = CURRENT_TIMESTAMP
+       WHERE user_id = ? AND purpose = ? AND used_at IS NULL
+         AND expires_at <= CURRENT_TIMESTAMP`,
+      [userId, purpose]
+    );
+
+    const [activeTokens] = await connection.execute(
+      `SELECT id FROM email_verification_tokens
+       WHERE user_id = ? AND purpose = ? AND used_at IS NULL
+         AND expires_at > CURRENT_TIMESTAMP
+       LIMIT 1 FOR UPDATE`,
+      [userId, purpose]
+    );
+
+    if (activeTokens.length > 0) {
+      await connection.commit();
+      transactionStarted = false;
+      return { alreadyActive: true };
+    }
+
+    const token = createVerificationToken();
+    await connection.execute(
+      `INSERT INTO email_verification_tokens (user_id, token_hash, purpose, expires_at)
+       VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))`,
+      [userId, hashVerificationToken(token), purpose]
+    );
+
+    await sendVerificationEmail(email, token, purpose);
+    await connection.commit();
+    transactionStarted = false;
+    return { alreadyActive: false };
+  } catch (error) {
+    if (transactionStarted) {
+      await connection.rollback();
+    }
+    throw error;
+  } finally {
+    connection.release();
   }
+};
 
-  await sendVerificationEmail(email, token);
-  return null;
+const purgeOldVerificationTokens = async () => {
+  await pool.execute(
+    `DELETE FROM email_verification_tokens
+     WHERE created_at <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY)
+       AND (used_at IS NOT NULL OR expires_at <= CURRENT_TIMESTAMP)`
+  );
 };
 
 const getApplication = async (applicationId) => {
@@ -334,9 +440,6 @@ const getApplication = async (applicationId) => {
       a.status,
       a.archived_at,
       a.archive_reason,
-      a.google_form_sync_status,
-      a.google_form_response_id,
-      a.google_form_sync_error,
       a.submitted_at,
       a.updated_at,
       COALESCE(a.contact_email, u.email) AS contact_email,
@@ -393,22 +496,19 @@ app.post("/api/auth/register", async (request, response, next) => {
     );
 
     const user = { id: result.insertId, email, role };
-    let verificationCode;
     try {
-      verificationCode = await issueVerificationToken(user.id, user.email);
+      await issueVerificationToken(user.id, user.email, "email_verification");
     } catch (emailError) {
       console.error(emailError);
       await pool.execute("DELETE FROM users WHERE id = ?", [user.id]);
       return response.status(503).json({
-        error: "The account was not created because the verification email could not be sent. Configure Gmail and try again."
+        error: "The account was not created because the verification email could not be sent. Check the Brevo API key and verified sender configuration."
       });
     }
 
     return response.status(201).json({
       user,
-      token: createToken(user),
-      verificationRequired: true,
-      ...(developmentOtpEnabled ? { developmentVerificationCode: verificationCode } : {})
+      verificationRequired: true
     });
   } catch (error) {
     return next(error);
@@ -430,16 +530,137 @@ app.post("/api/auth/resend-verification", async (request, response, next) => {
     const user = users[0];
 
     if (!user || user.email_verified) {
-      return response.json({ message: "If the account exists, a verification email has been sent." });
+      return response.json({
+        message: "If an unverified account exists, a verification code is available. Use a code received within the last 30 minutes; another email is sent only after it expires."
+      });
     }
 
-    const verificationCode = await issueVerificationToken(user.id, user.email);
+    try {
+      await issueVerificationToken(user.id, user.email, "email_verification");
+    } catch (emailError) {
+      console.error("Could not resend the email verification code.", emailError);
+      return response.status(503).json({
+        error: "Could not send the verification email. Check the email service configuration and try again."
+      });
+    }
+
     return response.json({
-      message: developmentOtpEnabled ? "Local development verification code generated." : "Verification email sent.",
-      ...(developmentOtpEnabled ? { developmentVerificationCode: verificationCode } : {})
+      message: "If an unverified account exists, a verification code is available. Use a code received within the last 30 minutes; another email is sent only after it expires."
     });
   } catch (error) {
     return next(error);
+  }
+});
+
+app.post("/api/auth/forgot-password", async (request, response, next) => {
+  try {
+    const email = normalizeEmail(request.body.email);
+    if (!isValidEmail(email)) {
+      return sendError(response, 400, "Enter a valid email address.");
+    }
+
+    const [users] = await pool.execute(
+      "SELECT id, email, email_verified FROM users WHERE email = ?",
+      [email]
+    );
+    const user = users[0];
+
+    if (user?.email_verified) {
+      if (normalizeEmail(user.email) === organizerEmail && !getOrganizerPasswordResetSecret()) {
+        console.error("Organizer password reset is unavailable: ORGANIZER_PASSWORD_RESET_SECRET must be configured with at least 16 characters.");
+        return response.status(503).json({
+          error: "Organization password reset is not configured. Contact the system administrator."
+        });
+      }
+
+      try {
+        await issueVerificationToken(user.id, user.email, "password_reset");
+      } catch (emailError) {
+        console.error("Could not send the password reset code.", emailError);
+        return response.status(503).json({
+          error: "Could not send the password reset email. Check the email service configuration and try again."
+        });
+      }
+    }
+
+    return response.json({
+      message: "If a verified account exists for that email, a reset code is available. Use a code received within the last 30 minutes; another email is sent only after it expires."
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/auth/reset-password", async (request, response, next) => {
+  let connection;
+  let transactionStarted = false;
+  try {
+    const email = normalizeEmail(request.body.email);
+    const token = typeof request.body.token === "string" ? request.body.token.trim() : "";
+    const password = request.body.password;
+    const organizerPasswordResetSecret = request.body.organizerPasswordResetSecret;
+
+    if (!isValidEmail(email) || !/^\d{6}$/.test(token)
+      || typeof password !== "string" || password.length < 8) {
+      return sendError(response, 400, "Enter a valid email, six-digit reset code, and password of at least 8 characters.");
+    }
+
+    const isOrganizerAccount = email === organizerEmail;
+    const expectedOrganizerSecret = isOrganizerAccount
+      ? getOrganizerPasswordResetSecret()
+      : null;
+    if (isOrganizerAccount && !expectedOrganizerSecret) {
+      console.error("Organizer password reset is unavailable: ORGANIZER_PASSWORD_RESET_SECRET must be configured with at least 16 characters.");
+      return response.status(503).json({
+        error: "Organization password reset is not configured. Contact the system administrator."
+      });
+    }
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    const [tokens] = await connection.execute(
+      `SELECT tokens.id, tokens.user_id
+       FROM email_verification_tokens AS tokens
+       INNER JOIN users ON users.id = tokens.user_id
+       WHERE users.email = ? AND tokens.token_hash = ? AND tokens.purpose = 'password_reset'
+         AND tokens.used_at IS NULL AND tokens.expires_at > NOW()
+       FOR UPDATE`,
+      [email, hashVerificationToken(token)]
+    );
+    const resetToken = tokens[0];
+
+    if (!resetToken) {
+      await connection.rollback();
+      transactionStarted = false;
+      return sendError(response, 400, "The password reset code is invalid or expired.");
+    }
+
+    if (isOrganizerAccount
+      && !isValidOrganizerPasswordResetSecret(organizerPasswordResetSecret, expectedOrganizerSecret)) {
+      await connection.rollback();
+      transactionStarted = false;
+      return sendError(response, 403, "The organization authorization code is incorrect.");
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    await connection.execute("UPDATE users SET password_hash = ? WHERE id = ?", [passwordHash, resetToken.user_id]);
+    await connection.execute(
+      `UPDATE email_verification_tokens
+       SET used_at = CURRENT_TIMESTAMP
+       WHERE id = ? OR (user_id = ? AND purpose = 'password_reset' AND used_at IS NULL)`,
+      [resetToken.id, resetToken.user_id]
+    );
+    await connection.commit();
+    transactionStarted = false;
+
+    return response.json({ message: "Password reset successfully. You can now sign in with your new password." });
+  } catch (error) {
+    if (connection && transactionStarted) await connection.rollback();
+    return next(error);
+  } finally {
+    connection?.release();
   }
 });
 
@@ -453,7 +674,8 @@ app.post("/api/auth/verify-email", async (request, response, next) => {
 
     const [tokens] = await pool.execute(
       `SELECT id, user_id FROM email_verification_tokens
-       WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW()`,
+       WHERE token_hash = ? AND purpose = 'email_verification'
+         AND used_at IS NULL AND expires_at > NOW()`,
       [hashVerificationToken(token)]
     );
     const verification = tokens[0];
@@ -491,7 +713,23 @@ app.post("/api/auth/login", async (request, response, next) => {
     }
 
     if (!user.email_verified) {
-      return sendError(response, 403, "Verify your email before signing in.");
+      let alreadyActive;
+      try {
+        ({ alreadyActive } = await issueVerificationToken(user.id, user.email, "email_verification"));
+      } catch (emailError) {
+        console.error("Could not send an email verification code during sign in.", emailError);
+        return response.status(503).json({
+          error: "Your email is not verified, and a verification code could not be sent. Check the email service configuration and try again."
+        });
+      }
+
+      return response.status(403).json({
+        error: alreadyActive
+          ? "A verification code is already active. Check your email and use that code; it remains valid for up to 30 minutes."
+          : "A verification code has been sent to your email.",
+        verificationRequired: true,
+        verificationCodeStatus: alreadyActive ? "active" : "sent"
+      });
     }
 
     const publicUser = {
@@ -762,66 +1000,8 @@ app.post("/api/applications", requireAuth, requireRole("sponsor"), async (reques
       [result.insertId, request.user.sub]
     );
 
-    let googleFormSync = { status: "not_configured", error: null };
-    const formUrl = process.env.GOOGLE_FORMS_WEB_APP_URL;
-    const formSecret = process.env.GOOGLE_FORMS_SHARED_SECRET;
-
-    if (formUrl || formSecret) {
-      if (!formUrl || !formSecret) {
-        googleFormSync = {
-          status: "failed",
-          error: "Google Forms sync requires both GOOGLE_FORMS_WEB_APP_URL and GOOGLE_FORMS_SHARED_SECRET."
-        };
-      } else {
-        try {
-          const formResponse = await fetch(formUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              secret: formSecret,
-              response: {
-                companyName: companyName.trim(),
-                representativeFirstName: representativeFirstName.trim(),
-                representativeLastName: representativeLastName.trim(),
-                contactEmail: normalizedContactEmail,
-                phone: phone ? phone.trim() : "",
-                category: category.trim(),
-                details: details.trim(),
-                proposedAmount: proposedAmount === null ? "" : String(proposedAmount),
-                budgetReference: budgetReference || ""
-              },
-              budgetFile: budgetOutlineData ? {
-                name: budgetReference,
-                mimeType: budgetOutlineMimeType,
-                data: budgetOutlineData.toString("base64")
-              } : null
-            }),
-            signal: AbortSignal.timeout(60000)
-          });
-          const payload = await formResponse.json();
-
-          if (!formResponse.ok || payload.status !== "ok" || !payload.responseId) {
-            throw new Error(payload.error || `Google Forms returned HTTP ${formResponse.status}.`);
-          }
-
-          googleFormSync = { status: "synced", responseId: payload.responseId, error: null };
-        } catch (error) {
-          console.error("Sponsorship application was saved, but Google Forms sync failed.", error);
-          googleFormSync = { status: "failed", error: error.message.slice(0, 500) };
-        }
-      }
-
-      await pool.execute(
-        `UPDATE sponsorship_applications
-         SET google_form_sync_status = ?, google_form_response_id = ?, google_form_sync_error = ?
-         WHERE id = ?`,
-        [googleFormSync.status, googleFormSync.responseId || null, googleFormSync.error, result.insertId]
-      );
-    }
-
     return response.status(201).json({
-      application: await getApplication(result.insertId),
-      googleFormSync
+      application: await getApplication(result.insertId)
     });
   } catch (error) {
     return next(error);
@@ -2467,10 +2647,20 @@ app.use((error, request, response, next) => {
 
 app.listen(port, () => {
   console.log(`Amity Greens API listening on port ${port}`);
+  purgeOldVerificationTokens().catch((error) => {
+    console.error("Could not purge old email verification tokens.", error);
+  });
   archiveExpiredApplications().catch((error) => {
     console.error("Could not archive expired sponsorship applications.", error);
   });
 });
+
+const verificationTokenCleanupInterval = setInterval(() => {
+  purgeOldVerificationTokens().catch((error) => {
+    console.error("Could not purge old email verification tokens.", error);
+  });
+}, 24 * 60 * 60 * 1000);
+verificationTokenCleanupInterval.unref();
 
 const applicationArchiveInterval = setInterval(() => {
   archiveExpiredApplications().catch((error) => {

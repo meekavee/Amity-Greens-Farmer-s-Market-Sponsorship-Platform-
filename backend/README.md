@@ -8,7 +8,44 @@ application to a Google Form through the included Apps Script bridge.
 On Windows, run `start-backend.bat` from the project root. This starts the API
 using the `npm start` script in this directory. Node.js 20 or newer and a
 configured `backend/.env` file are required; the API also needs its MySQL
-database available.
+database available. To stop the current Node backend on its configured port
+and start it again, run `restart-backend.bat` from the project root.
+
+## Email verification
+
+Email verification uses a six-digit, 30-minute OTP delivered through Brevo.
+Set `BREVO_API_KEY` in `backend/.env` to a Brevo API key. The sender address
+must be verified in Brevo; set it with `BREVO_SENDER_EMAIL`, or leave that
+variable empty to use `amitygreens.org@gmail.com`. `BREVO_SENDER_NAME` defaults
+to `AMITY Greens`. Verification emails use the subject “AMITY Greens – Email
+Verification Code” and include the six-digit code, its 30-minute expiry, and a
+reminder not to share it. Codes are always emailed; there is no local
+development-code bypass. Login does not require a separate OTP. The
+`email_verification_tokens` table stores only SHA-256 token hashes and their
+creation, expiry, and use timestamps; used or expired records older than 30
+days are purged at startup and daily. Existing databases should apply
+`backend/database/migrations/20261104_add_email_verification_token_retention.sql`
+to add the cleanup index. Email verification and password-reset codes share
+this table but are separated by a `purpose` value. Existing databases should
+also apply
+`backend/database/migrations/20261104_add_password_reset_otp_purpose.sql`.
+Only one unexpired code is issued per user and purpose. Repeated sign-in,
+resend, or reset requests while a code is valid do not send another email;
+the user should use the existing code. A new code can be sent after the
+current code expires. Codes are stored as hashes, so the existing code cannot
+be emailed again.
+
+The forgot-password flow sends a separate six-digit reset code through Brevo.
+The user must provide that code and a new password; reset codes cannot verify
+an email address, and email-verification codes cannot reset a password.
+Resetting the organizer account additionally requires
+`ORGANIZER_PASSWORD_RESET_SECRET`, configured only in the backend's ignored
+`.env` file. Set it to a private random secret of at least 16 characters and
+share it with the organization head through a separate secure channel. It is
+compared on the server in constant time and is never returned to the browser.
+Do not use the example value or a short numeric code such as `141181`; a fixed
+short code is easier to guess. If the secret is missing or too short, organizer
+password reset is disabled and the API returns a configuration error.
 
 ## Database setup
 
@@ -106,36 +143,14 @@ optional demo data and should not be loaded into production.
 - `redirectory/sponsor.js` books an organizer-published slot. The API checks
   the slot again at booking time.
 
-## Google Forms submission
+## Sponsor applications
 
-The Google Forms REST API supports reading responses but does not provide a
-response-submission endpoint. To submit responses programmatically:
-
-1. In the target Google Form, use questions titled exactly as follows:
-   `Company/Sponsor Name`, `Representative's First Name`, `Last Name`,
-   `Email Address`, `Phone Number`, `Sponsorship Category`, `Details`,
-   `Proposed Sponsorship Amount (PHP)`, and `Budget Outline`.
-2. Use short answer, paragraph, multiple-choice, or dropdown question types.
-   Mark proposed amount optional. Set `Budget Outline` to short answer: Apps
-   Script stores the uploaded document in Drive and submits its URL as the
-   answer; Google Forms file-upload questions cannot be submitted this way.
-3. Create a Drive folder for uploaded sponsor documents. Create an Apps Script
-   project, copy in `google-forms-bridge.gs`, and set `FORM_ID`,
-   `UPLOAD_FOLDER_ID`, and a long random `SHARED_SECRET` in **Project Settings >
-   Script Properties**. Run/deploy the script and grant its requested Forms and
-   Drive access as the form owner.
-4. Deploy the script as a web app that executes as the form owner. Set access to
-   anyone so the backend can call it; the shared secret protects submissions.
-5. Put the deployed web app URL and the same shared secret in
-   `backend/.env` as `GOOGLE_FORMS_WEB_APP_URL` and
-   `GOOGLE_FORMS_SHARED_SECRET`, then restart the API.
-
-Applications and their selected budget outlines (up to 5 MB) are saved to
-MySQL first. Organizers can download uploaded outlines from the application
-review screen. A Google Forms sync failure does not discard the application:
-the response reports the sync state and the backend logs the failure. The sync
-state and any returned Google Form response ID are also saved with the
-application.
+Sponsor applications and their selected budget outlines (up to 5 MB) are saved
+directly to MySQL. No Google Form or Apps Script connection is used.
+Organizers can review applications and download uploaded budget outlines from
+the application review screen. Existing databases should apply
+`backend/database/migrations/20261104_remove_google_forms_sync_metadata.sql`
+to remove the unused Google Forms sync metadata columns.
 
 Profile images are stored in MySQL and support JPEG, PNG, or WebP files up to
 2 MB.

@@ -2195,12 +2195,12 @@
         }
         return false;
       })();
-      if (eventDatesChanged && !window.confirm(
+      if (eventDatesChanged && !await window.amityGreensDialog.confirm(
         `Move this event from ${getEventStartDateKey(eventBeingEdited)}–${getEventEndDateKey(eventBeingEdited)} to ${eventStartDate}–${eventEndDate}? The calendar and budget records will be updated.`
       )) {
         return;
       }
-      if (eventIncludesNonWeekendDay && !window.confirm(
+      if (eventIncludesNonWeekendDay && !await window.amityGreensDialog.confirm(
         "Events are preferably scheduled Friday through Sunday. This date range includes another weekday. Schedule the event anyway?"
       )) {
         return;

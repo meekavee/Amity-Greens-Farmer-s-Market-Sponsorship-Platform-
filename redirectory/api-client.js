@@ -2,6 +2,142 @@
   const apiBaseUrl = "http://localhost:3000/api";
   const tokenStorageKey = "amityGreensAuthToken";
   const userStorageKey = "amityGreensAuthUser";
+  const dialogStyle = document.createElement("style");
+  dialogStyle.textContent = `
+    .amity-system-dialog {
+      width: min(440px, calc(100vw - 32px));
+      max-width: none;
+      padding: 0;
+      border: 1px solid #bf8d50;
+      border-radius: 16px;
+      color: #093349;
+      background: #fffaf2;
+      box-shadow: 0 24px 70px #06233266;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    .amity-system-dialog::backdrop {
+      background: #062332a8;
+      backdrop-filter: blur(3px);
+    }
+    .amity-system-dialog__header {
+      padding: 20px 24px 12px;
+      border-bottom: 1px solid #e8d7bd;
+    }
+    .amity-system-dialog__title {
+      margin: 0;
+      color: #093349;
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+    .amity-system-dialog__message {
+      margin: 0;
+      padding: 20px 24px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .amity-system-dialog__actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 0 24px 20px;
+    }
+    .amity-system-dialog__button {
+      min-width: 92px;
+      min-height: 40px;
+      padding: 8px 18px;
+      border: 1px solid #093349;
+      border-radius: 9px;
+      color: #fffaf2;
+      background: #093349;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .amity-system-dialog__button:hover {
+      background: #062332;
+    }
+    .amity-system-dialog__button:focus-visible {
+      outline: 3px solid #bf8d50;
+      outline-offset: 3px;
+    }
+    .amity-system-dialog__button--secondary {
+      color: #093349;
+      background: #fffaf2;
+    }
+    .amity-system-dialog__button--secondary:hover {
+      background: #f3e5cf;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .amity-system-dialog[open] {
+        animation: amity-dialog-enter 140ms ease-out;
+      }
+      @keyframes amity-dialog-enter {
+        from { opacity: 0; transform: translateY(8px) scale(.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+    }
+  `;
+  document.head.append(dialogStyle);
+
+  let dialogQueue = Promise.resolve();
+  const showSystemDialog = (message, needsConfirmation = false) => {
+    const result = dialogQueue.then(() => new Promise((resolve) => {
+      const dialog = document.createElement("dialog");
+      dialog.className = "amity-system-dialog";
+      dialog.setAttribute("aria-labelledby", "amity-system-dialog-title");
+
+      const header = document.createElement("header");
+      header.className = "amity-system-dialog__header";
+      const title = document.createElement("h2");
+      title.className = "amity-system-dialog__title";
+      title.id = "amity-system-dialog-title";
+      title.textContent = "AMITY Greens";
+      header.append(title);
+
+      const body = document.createElement("p");
+      body.className = "amity-system-dialog__message";
+      body.textContent = String(message);
+
+      const actions = document.createElement("div");
+      actions.className = "amity-system-dialog__actions";
+      if (needsConfirmation) {
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "amity-system-dialog__button amity-system-dialog__button--secondary";
+        cancel.textContent = "Cancel";
+        cancel.addEventListener("click", () => dialog.close("cancel"));
+        actions.append(cancel);
+      }
+
+      const accept = document.createElement("button");
+      accept.type = "button";
+      accept.className = "amity-system-dialog__button";
+      accept.textContent = needsConfirmation ? "Continue" : "OK";
+      accept.addEventListener("click", () => dialog.close("confirm"));
+      actions.append(accept);
+
+      dialog.append(header, body, actions);
+      dialog.addEventListener("close", () => {
+        const confirmed = dialog.returnValue === "confirm";
+        dialog.remove();
+        resolve(needsConfirmation ? confirmed : undefined);
+      }, { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+      accept.focus();
+    }));
+
+    dialogQueue = result.then(() => undefined, () => undefined);
+    return result;
+  };
+
+  window.amityGreensDialog = {
+    alert: (message) => showSystemDialog(message),
+    confirm: (message) => showSystemDialog(message, true)
+  };
+  window.alert = (message) => {
+    void window.amityGreensDialog.alert(message);
+  };
 
   const request = async (path, options = {}) => {
     const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
@@ -15,7 +151,11 @@
     const payload = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(payload.error || "The request could not be completed.");
+      const error = new Error(payload.error || "The request could not be completed.");
+      error.status = response.status;
+      error.verificationRequired = payload.verificationRequired === true;
+      error.verificationCodeStatus = payload.verificationCodeStatus;
+      throw error;
     }
 
     return payload;
