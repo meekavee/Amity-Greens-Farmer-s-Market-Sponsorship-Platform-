@@ -517,7 +517,7 @@ app.post("/api/auth/register", async (request, response, next) => {
       console.error(emailError);
       await pool.execute("DELETE FROM users WHERE id = ?", [user.id]);
       return response.status(503).json({
-        error: "The account was not created because the verification email could not be sent. Check the Brevo API key and verified sender configuration."
+        error: "ERROR! Please try again later."
       });
     }
 

@@ -128,7 +128,7 @@
 
     if (form.classList.contains("password-reset-form")) {
       if (password !== confirmPassword) {
-        if (passwordResetMessage) passwordResetMessage.textContent = "Passwords do not match.";
+        if (passwordResetMessage) passwordResetMessage.textContent = "Passwords do not match. Please try again";
         return;
       }
 

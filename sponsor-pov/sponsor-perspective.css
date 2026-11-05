@@ -442,10 +442,11 @@ body:not(#profile) {
   padding: 10px;
   text-align: center;
   border-radius: 15px;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   background-color: #093349;
   color: #ede2cdcc;
   transition: 0.2s ease;
-  box-shadow: 2px 2px 2px 2px #062332;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
 }
 
 .sponsorship::after {
@@ -562,9 +563,9 @@ footer br + br {
 .delete-modal {
   width: min(90dvw, 440px);
   background: #f9f3eb;
-  border: 1px solid #093349;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 16px;
-  box-shadow: 0 20px 45px rgba(9, 51, 73, 0.28);
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   padding: 28px 24px 20px;
   text-align: center;
   color: #093349;
@@ -715,12 +716,12 @@ footer br + br {
   background-color: #eed3ad;
   margin-top: 20%;
   padding-bottom: 50px;
-  border: 1px solid #062230;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 5px;
   top: 0;
   width: 60dvw;
   max-width: 95dvw;
-  box-shadow: 0 0 5px 0 #062230;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
 }
 
 #sponsorship-form {
@@ -844,13 +845,13 @@ footer br + br {
   margin-top: 10%;
   margin-bottom: 5%;
   padding: 30px;
-  border: 1px solid #062230;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 5px;
   width: 30dvw;
   height: 35dvw;
   max-width: 50dvw;
   max-height: 40dvw;
-  box-shadow: 0 0 5px 0 #062230;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   display: flex;
   flex-direction: column;
   align-self: flex-start;
@@ -960,10 +961,10 @@ footer br + br {
   box-sizing: border-box;
   background-color: #eed3ad;
   padding: 30px;
-  border: 1px solid #062230;
+  border: 1px solid rgba(6, 34, 48, 0.12);
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   border-radius: 5px;
   min-height: 0;
-  box-shadow: 0 0 5px 0 #062230;
   display: flex;
   flex-direction: column;
 }
@@ -1112,10 +1113,11 @@ footer br + br {
   max-height: calc(100dvh - 32px);
   padding: 0;
   overflow-y: auto;
-  border: 0;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 10px;
   background: antiquewhite;
   color: #093349;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
 }
 
 .application-history-dialog::backdrop {
@@ -1336,12 +1338,12 @@ footer br + br {
   background-color: #eed3ad;
   margin-top: 10%;
   padding: 30px 10px 30px 10px;
-  border: 1px solid #062230;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 5px;
   top: 0;
   width: 50dvw;
   max-width: 95dvw;
-  box-shadow: 0 0 5px 0 #062230;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   display: flex;
   flex-direction: column;
   font-size: 15px;
@@ -1458,12 +1460,12 @@ footer br + br {
   background-color: #eed3ad;
   margin-top: 10%;
   padding: 30px 10px 30px 10px;
-  border: 1px solid #062230;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 5px;
   top: 0;
   width: 50dvw;
   max-width: 95dvw;
-  box-shadow: 0 0 5px 0 #062230;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1545,7 +1547,9 @@ footer br + br {
   gap: 14px;
   text-align: center;
   background-color: #eed3ad;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 8px;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
 }
 
 .sponsor-schedule h2,
@@ -1588,9 +1592,10 @@ footer br + br {
   width: min(100%, 560px);
   box-sizing: border-box;
   padding: 20px;
-  border: 1px solid #093349;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 8px;
   background: antiquewhite;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
 }
 
 .sponsor-calendar-toolbar {
@@ -1709,11 +1714,11 @@ footer br + br {
 .sponsor-meeting-confirmation-dialog {
   width: min(800px, calc(100% - 32px));
   padding: 0;
-  border: 0;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 8px;
   background: #f9f3eb;
   color: #093349;
-  box-shadow: 0 8px 28px rgba(9, 51, 73, 0.2);
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
 }
 
 .sponsor-meeting-confirmation-dialog::backdrop {

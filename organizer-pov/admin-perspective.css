@@ -255,9 +255,9 @@ body{
 
 .pending-dashboard,
 .budget-dashboard {
-  border: 1px solid #062332;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   background-color: #eed3ad;
-  box-shadow: 0 0 5px 0 #093349;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   text-align: center;
   width: 200px;
   height: 170px;
@@ -294,10 +294,10 @@ body{
   width: 550px;
   height: 250px;
   gap: 15px;
-  border: 1px solid #062332;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 35px;
   background-color: #eed3ad;
-  box-shadow: 0 0 5px 0 #093349;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   position: relative;
 }
 
@@ -308,10 +308,11 @@ body{
   min-height: 100px;
   flex-shrink: 0;
   padding: 0 10px;
-  border: 2px solid #4d7287;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 35px;
   color: #062332;
   background-color: white;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
 }
 
 .bysponsor-budget:hover {
@@ -373,9 +374,9 @@ body{
   flex-direction: row;
   justify-self: center;
   gap: 20px;
-  border: 1px solid #062332cc;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   background-color: #eed3ad;
-  box-shadow: 0 0 5px 0 #093349;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   width: 100%;
   min-height: 370px;
   padding: 22px;
@@ -393,9 +394,9 @@ body{
   padding: 12px;
   box-sizing: border-box;
   border-radius: 35px;
-  box-shadow: 0 0 5px 0 #093349;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   color: #062332;
-  border: 1px solid #062332;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   background-color: white;
 }
 
@@ -459,9 +460,9 @@ body{
 
 .activity-history {
   margin: 0;
-  border: 1px solid #062332cc;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   background-color: #eed3ad;
-  box-shadow: 0 0 5px 0 #093349;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   width: 100%;
   min-height: 260px;
   max-height: 500px;
@@ -521,9 +522,9 @@ body{
 .to-review {
   margin: -1% 5% 5% 6.5%;
   margin-top: 0;
-  border: 1px solid #062332cc;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   background-color: white;
-  box-shadow: 0 0 3px 0 #093349;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   width: 71dvw;
   min-height: 200px;
   height: auto;
@@ -615,10 +616,10 @@ body{
   box-sizing: border-box;
   width: 100%;
   padding: 18px 22px;
-  border: 1px solid #062332cc;
+  border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 24px;
   background: white;
-  box-shadow: 0 0 3px 0 #093349;
+  box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
 }
 
 .budget-ledger-card h2 {
