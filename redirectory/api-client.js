@@ -1,5 +1,8 @@
 (() => {
-  const apiBaseUrl = "http://localhost:3000/api";
+  const apiOrigin = window.location.port === "5500"
+    ? `${window.location.protocol}//${window.location.hostname}:3000`
+    : window.location.origin;
+  const apiBaseUrl = `${apiOrigin}/api`;
   const tokenStorageKey = "amityGreensAuthToken";
   const userStorageKey = "amityGreensAuthUser";
   const dialogStyle = document.createElement("style");

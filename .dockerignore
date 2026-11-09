@@ -1,0 +1,7 @@
+.git
+.vscode
+**/node_modules
+**/.env
+**/npm-debug.log*
+**/test
+**/sample-data.sql

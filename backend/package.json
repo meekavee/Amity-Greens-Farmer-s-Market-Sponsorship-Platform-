@@ -5,8 +5,12 @@
   "description": "Basic API for the Amity Greens Farmers Market Sponsorship Platform",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "start": "node database/migrate.js && node src/server.js",
+    "dev": "node database/migrate.js && node --watch src/server.js",
+    "local": "node database/setup.js && node src/server.js",
+    "db:setup": "node database/setup.js",
+    "db:migrate": "node database/migrate.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=20"

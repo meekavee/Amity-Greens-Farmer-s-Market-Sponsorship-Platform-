@@ -59,6 +59,12 @@ if errorlevel 1 (
 )
 
 echo Starting the Amity Greens backend...
+call npm run db:setup
+if errorlevel 1 (
+  echo Database setup failed. Check that MySQL is running and backend\.env has valid database credentials.
+  pause
+  exit /b 1
+)
 call npm start
 set "EXIT_CODE=%ERRORLEVEL%"
 

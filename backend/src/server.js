@@ -8,6 +8,7 @@ const ExcelJS = require("exceljs");
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const mysql = require("mysql2/promise");
+const path = require("path");
 const { google } = require("googleapis");
 
 const app = express();
@@ -202,6 +203,8 @@ const createManilaDateTime = (dateKey, timeParts) =>
 
 const allowedOrigins = new Set([
   process.env.CLIENT_ORIGIN,
+  `http://localhost:${port}`,
+  `http://127.0.0.1:${port}`,
   "http://localhost:5500",
   "http://127.0.0.1:5500"
 ].filter(Boolean));
@@ -2876,6 +2879,12 @@ app.use((error, request, response, next) => {
 
   return sendError(response, 500, "An unexpected server error occurred.");
 });
+
+const projectRoot = path.resolve(__dirname, "../..");
+for (const directory of ["Authentication", "landing-page", "organizer-pov", "redirectory", "sponsor-pov"]) {
+  app.use(`/${directory}`, express.static(path.join(projectRoot, directory), { index: false }));
+}
+app.get("/", (request, response) => response.sendFile(path.join(projectRoot, "Index.html")));
 
 app.listen(port, () => {
   console.log(`Amity Greens API listening on port ${port}`);

@@ -157,6 +157,9 @@
   loadProfileImage().catch((error) => console.error("Could not load the profile image.", error));
 
   const avatarInput = document.getElementById("avatar");
+  const avatarChangeButton = document.querySelector(".avatar-change-button");
+
+  avatarChangeButton?.addEventListener("click", () => avatarInput?.click());
 
   if (avatarInput) {
     avatarInput.addEventListener("change", async (event) => {

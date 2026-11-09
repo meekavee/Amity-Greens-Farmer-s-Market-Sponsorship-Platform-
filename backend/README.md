@@ -13,16 +13,24 @@ database available.
 ## Database setup
 
 `backend/database/schema.sql` creates the tables for a fresh MySQL database.
-The API does not create the database or tables on startup; it only connects
-using `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from
-`backend/.env`. For an existing database, apply only the migrations required
-for its current schema before starting the API, including
-`backend/database/migrations/20261018_archive_applications_after_30_days.sql`
-for automatic application archiving and
-`backend/database/migrations/20261019_add_application_meeting_availability.sql`
-for application-specific meeting availability. Do not apply the obsolete
-single-day scheduling migration described below. `backend/database/sample-data.sql`
-is optional demo data and should not be loaded into production.
+`backend/database/setup.js` creates the configured database and applies that
+schema only when the database has no tables. For an existing database, setup
+preserves its data and applies pending migrations. Applied migrations are
+tracked in `schema_migrations`; the backend runs migrations before startup, so
+pulling a branch with new migrations does not require manually applying them.
+Migration files that have already run must not be edited; add a new migration
+for later changes. Do not apply the obsolete single-day scheduling migration.
+The Google Forms metadata removal migration is deferred by default because it
+deletes columns; review it and explicitly run
+`npm run db:migrate -- --allow-destructive` if you intend to remove those
+columns. `backend/database/sample-data.sql` is optional demo data and should
+not be loaded into production.
+
+For a local MySQL installation, configure `backend/.env`, then run
+`npm run db:setup` from `backend`. On Windows, `start-backend.bat` runs setup
+before starting the API. The frontend is served by the API at
+`http://localhost:3000/`; Visual Studio Code Live Server on port 5500 remains
+supported for development.
 
 ## Application retention and history
 
