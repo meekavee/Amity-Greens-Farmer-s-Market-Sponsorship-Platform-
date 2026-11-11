@@ -20,9 +20,12 @@ for its current schema before starting the API, including
 `backend/database/migrations/20261018_archive_applications_after_30_days.sql`
 for automatic application archiving and
 `backend/database/migrations/20261019_add_application_meeting_availability.sql`
-for application-specific meeting availability. Do not apply the obsolete
-single-day scheduling migration described below. `backend/database/sample-data.sql`
-is optional demo data and should not be loaded into production.
+for application-specific meeting availability. Apply
+`backend/database/migrations/20261111_delete_unverified_accounts_after_24_hours.sql`
+to existing databases for the unverified-account cleanup index. Do not apply
+the obsolete single-day scheduling migration described below.
+`backend/database/sample-data.sql` is optional demo data and should not be
+loaded into production.
 
 ## Application retention and history
 
@@ -40,6 +43,9 @@ is optional demo data and should not be loaded into production.
 - The backend runs the archive check at startup, every six hours, and when
   application or dashboard history is requested. Existing databases need the
   migration above; a fresh database gets the archive columns from `schema.sql`.
+- Unverified accounts are deleted once they are at least 24 hours old. The
+  backend checks at startup and hourly; deleting an account also removes its
+  related verification tokens through the database foreign key.
 
 ## Calendar scheduling updates
 

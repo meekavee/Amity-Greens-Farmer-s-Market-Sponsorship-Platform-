@@ -440,6 +440,14 @@ const purgeOldVerificationTokens = async () => {
   );
 };
 
+const purgeExpiredUnverifiedUsers = async () => {
+  await pool.execute(
+    `DELETE FROM users
+     WHERE email_verified = FALSE
+       AND created_at <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 24 HOUR)`
+  );
+};
+
 const getApplication = async (applicationId) => {
   await archiveExpiredApplications();
   const [rows] = await pool.execute(
@@ -495,7 +503,7 @@ app.post("/api/auth/register", async (request, response, next) => {
 
     const role = email === organizerEmail ? "organizer" : "sponsor";
 
-    if (!email || !email.includes("@") || typeof password !== "string" || password.length < 8) {
+    if (!isValidEmail(email) || typeof password !== "string" || password.length < 8) {
       return sendError(response, 400, "A valid email and password of at least 8 characters are required.");
     }
 
@@ -584,7 +592,7 @@ app.post("/api/auth/forgot-password", async (request, response, next) => {
       if (normalizeEmail(user.email) === organizerEmail && !getOrganizerPasswordResetSecret()) {
         console.error("Organizer password reset is unavailable: ORGANIZER_PASSWORD_RESET_SECRET must be configured with at least 16 characters.");
         return response.status(503).json({
-          error: "Organization password reset is not configured. Contact the system administrator."
+          error: "Organization password reset is not allowed without proper authorization . Contact the system administrator."
         });
       }
 
@@ -2882,6 +2890,9 @@ app.listen(port, () => {
   purgeOldVerificationTokens().catch((error) => {
     console.error("Could not purge old email verification tokens.", error);
   });
+  purgeExpiredUnverifiedUsers().catch((error) => {
+    console.error("Could not delete expired unverified accounts.", error);
+  });
   archiveExpiredApplications().catch((error) => {
     console.error("Could not archive expired sponsorship applications.", error);
   });
@@ -2893,6 +2904,13 @@ const verificationTokenCleanupInterval = setInterval(() => {
   });
 }, 24 * 60 * 60 * 1000);
 verificationTokenCleanupInterval.unref();
+
+const unverifiedUserCleanupInterval = setInterval(() => {
+  purgeExpiredUnverifiedUsers().catch((error) => {
+    console.error("Could not delete expired unverified accounts.", error);
+  });
+}, 60 * 60 * 1000);
+unverifiedUserCleanupInterval.unref();
 
 const applicationArchiveInterval = setInterval(() => {
   archiveExpiredApplications().catch((error) => {
