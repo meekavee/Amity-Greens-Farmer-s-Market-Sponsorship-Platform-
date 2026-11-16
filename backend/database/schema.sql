@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
   token_hash CHAR(64) NOT NULL,
   purpose ENUM('email_verification', 'password_reset') NOT NULL DEFAULT 'email_verification',
   expires_at DATETIME NOT NULL,
+  attempt_count TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  locked_at DATETIME NULL,
   used_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

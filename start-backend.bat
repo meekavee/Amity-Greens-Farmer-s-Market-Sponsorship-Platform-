@@ -42,7 +42,9 @@ if not exist .env (
     exit /b 1
   )
   echo Created backend .env from .env.example.
-  echo Configure its required values, especially JWT_SECRET and the MySQL credentials, then run this script again.
+  echo Configure JWT_SECRET, the MySQL credentials, and email delivery:
+  echo set BREVO_API_KEY to your Brevo API key and BREVO_SENDER_EMAIL to a verified sender address.
+  echo Signup and password reset require email delivery to be configured.
   pause
   exit /b 1
 )

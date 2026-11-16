@@ -8,7 +8,9 @@ application to a Google Form through the included Apps Script bridge.
 On Windows, run `start-backend.bat` from the project root. This starts the API
 using the `npm start` script in this directory. Node.js 20 or newer and a
 configured `backend/.env` file are required; the API also needs its MySQL
-database available.
+database available. Account signup and password reset also require a valid
+`BREVO_API_KEY` and a verified `BREVO_SENDER_EMAIL` in `backend/.env`.
+Without them, the API cannot send verification or reset codes.
 
 ## Database setup
 
@@ -22,8 +24,10 @@ for automatic application archiving and
 `backend/database/migrations/20261019_add_application_meeting_availability.sql`
 for application-specific meeting availability. Apply
 `backend/database/migrations/20261111_delete_unverified_accounts_after_24_hours.sql`
-to existing databases for the unverified-account cleanup index. Do not apply
-the obsolete single-day scheduling migration described below.
+to existing databases for the unverified-account cleanup index, and apply
+`backend/database/migrations/20261116_limit_email_otp_attempts.sql` for email
+verification and password-reset attempt limits. Do not apply the obsolete
+single-day scheduling migration described below.
 `backend/database/sample-data.sql` is optional demo data and should not be
 loaded into production.
 

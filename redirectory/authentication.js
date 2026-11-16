@@ -161,7 +161,10 @@
 
       api.request("/auth/verify-email", {
         method: "POST",
-        body: JSON.stringify({ token: form.querySelector("#code").value.trim() })
+        body: JSON.stringify({
+          email: localStorage.getItem(pendingVerificationEmailKey),
+          token: form.querySelector("#code").value.trim()
+        })
       }).then((result) => {
         localStorage.removeItem(pendingVerificationEmailKey);
         if (verificationMessage) verificationMessage.textContent = result.message;
@@ -197,7 +200,9 @@
         localStorage.removeItem(pendingPasswordResetEmailKey);
         sessionStorage.setItem(
           pendingVerificationNoticeKey,
-          error.verificationCodeStatus === "active"
+          error.verificationCodeStatus === "locked"
+            ? "This verification code has reached the three-attempt limit. Request another code after it expires."
+            : error.verificationCodeStatus === "active"
             ? "A verification code is already active. Check your email and use that code; it remains valid for up to 30 minutes."
             : `A verification code has been sent to ${email}.`
         );

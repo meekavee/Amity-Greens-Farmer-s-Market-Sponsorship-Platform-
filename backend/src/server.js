@@ -324,7 +324,7 @@ const sendVerificationEmail = async (email, token, purpose = "email_verification
     },
     body: JSON.stringify({
       sender: {
-        name: process.env.BREVO_SENDER_NAME || "AMITY Greens",
+        name: process.env.BREVO_SENDER_NAME || "Amity Greens",
         email: process.env.BREVO_SENDER_EMAIL || organizerEmail
       },
       to: [{ email }],
@@ -398,7 +398,7 @@ const issueVerificationToken = async (userId, email, purpose = "email_verificati
     );
 
     const [activeTokens] = await connection.execute(
-      `SELECT id FROM email_verification_tokens
+      `SELECT id, attempt_count, locked_at FROM email_verification_tokens
        WHERE user_id = ? AND purpose = ? AND used_at IS NULL
          AND expires_at > CURRENT_TIMESTAMP
        LIMIT 1 FOR UPDATE`,
@@ -408,7 +408,10 @@ const issueVerificationToken = async (userId, email, purpose = "email_verificati
     if (activeTokens.length > 0) {
       await connection.commit();
       transactionStarted = false;
-      return { alreadyActive: true };
+      return {
+        alreadyActive: true,
+        locked: Boolean(activeTokens[0].locked_at) || Number(activeTokens[0].attempt_count) >= 3
+      };
     }
 
     const token = createVerificationToken();
@@ -430,6 +433,18 @@ const issueVerificationToken = async (userId, email, purpose = "email_verificati
   } finally {
     connection.release();
   }
+};
+
+const recordFailedVerificationAttempt = async (connection, token) => {
+  const attemptCount = Number(token.attempt_count) + 1;
+  const locked = attemptCount >= 3;
+  await connection.execute(
+    `UPDATE email_verification_tokens
+     SET attempt_count = ?, locked_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE locked_at END
+     WHERE id = ?`,
+    [attemptCount, locked, token.id]
+  );
+  return locked;
 };
 
 const purgeOldVerificationTokens = async () => {
@@ -525,7 +540,7 @@ app.post("/api/auth/register", async (request, response, next) => {
       console.error(emailError);
       await pool.execute("DELETE FROM users WHERE id = ?", [user.id]);
       return response.status(503).json({
-        error: "ERROR! Please try again later."
+        error: "Could not send the verification email. Check BREVO_API_KEY and BREVO_SENDER_EMAIL in backend/.env, then try again."
       });
     }
 
@@ -644,20 +659,27 @@ app.post("/api/auth/reset-password", async (request, response, next) => {
     transactionStarted = true;
 
     const [tokens] = await connection.execute(
-      `SELECT tokens.id, tokens.user_id
+      `SELECT tokens.id, tokens.user_id, tokens.token_hash, tokens.attempt_count, tokens.locked_at
        FROM email_verification_tokens AS tokens
        INNER JOIN users ON users.id = tokens.user_id
-       WHERE users.email = ? AND tokens.token_hash = ? AND tokens.purpose = 'password_reset'
+       WHERE users.email = ? AND tokens.purpose = 'password_reset'
          AND tokens.used_at IS NULL AND tokens.expires_at > NOW()
        FOR UPDATE`,
-      [email, hashVerificationToken(token)]
+      [email]
     );
     const resetToken = tokens[0];
 
-    if (!resetToken) {
+    if (!resetToken || resetToken.locked_at || Number(resetToken.attempt_count) >= 3) {
       await connection.rollback();
       transactionStarted = false;
-      return sendError(response, 400, "The password reset code is invalid or expired.");
+      return sendError(response, 400, "The password reset code is invalid, expired, or has reached the three-attempt limit.");
+    }
+
+    if (resetToken.token_hash !== hashVerificationToken(token)) {
+      await recordFailedVerificationAttempt(connection, resetToken);
+      await connection.commit();
+      transactionStarted = false;
+      return sendError(response, 400, "The password reset code is invalid, expired, or has reached the three-attempt limit.");
     }
 
     if (isOrganizerAccount
@@ -688,31 +710,55 @@ app.post("/api/auth/reset-password", async (request, response, next) => {
 });
 
 app.post("/api/auth/verify-email", async (request, response, next) => {
+  let connection;
+  let transactionStarted = false;
   try {
+    const email = normalizeEmail(request.body.email);
     const token = typeof request.body.token === "string" ? request.body.token.trim() : "";
 
-    if (!/^\d{6}$/.test(token)) {
+    if (!isValidEmail(email) || !/^\d{6}$/.test(token)) {
       return sendError(response, 400, "Verification token is required.");
     }
 
-    const [tokens] = await pool.execute(
-      `SELECT id, user_id FROM email_verification_tokens
-       WHERE token_hash = ? AND purpose = 'email_verification'
-         AND used_at IS NULL AND expires_at > NOW()`,
-      [hashVerificationToken(token)]
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    const [tokens] = await connection.execute(
+      `SELECT tokens.id, tokens.user_id, tokens.token_hash, tokens.attempt_count, tokens.locked_at
+       FROM email_verification_tokens AS tokens
+       INNER JOIN users ON users.id = tokens.user_id
+       WHERE users.email = ? AND tokens.purpose = 'email_verification'
+         AND tokens.used_at IS NULL AND tokens.expires_at > NOW()
+       FOR UPDATE`,
+      [email]
     );
     const verification = tokens[0];
 
-    if (!verification) {
-      return sendError(response, 400, "The verification code is invalid or expired.");
+    if (!verification || verification.locked_at || Number(verification.attempt_count) >= 3) {
+      await connection.rollback();
+      transactionStarted = false;
+      return sendError(response, 400, "The verification code is invalid, expired, or has reached the three-attempt limit.");
     }
 
-    await pool.execute("UPDATE users SET email_verified = TRUE WHERE id = ?", [verification.user_id]);
-    await pool.execute("UPDATE email_verification_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?", [verification.id]);
+    if (verification.token_hash !== hashVerificationToken(token)) {
+      await recordFailedVerificationAttempt(connection, verification);
+      await connection.commit();
+      transactionStarted = false;
+      return sendError(response, 400, "The verification code is invalid, expired, or has reached the three-attempt limit.");
+    }
+
+    await connection.execute("UPDATE users SET email_verified = TRUE WHERE id = ?", [verification.user_id]);
+    await connection.execute("UPDATE email_verification_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?", [verification.id]);
+    await connection.commit();
+    transactionStarted = false;
 
     return response.json({ message: "Email address verified successfully." });
   } catch (error) {
     return next(error);
+  } finally {
+    if (connection && transactionStarted) await connection.rollback();
+    connection?.release();
   }
 });
 
@@ -737,8 +783,9 @@ app.post("/api/auth/login", async (request, response, next) => {
 
     if (!user.email_verified) {
       let alreadyActive;
+      let codeLocked;
       try {
-        ({ alreadyActive } = await issueVerificationToken(user.id, user.email, "email_verification"));
+        ({ alreadyActive, locked: codeLocked } = await issueVerificationToken(user.id, user.email, "email_verification"));
       } catch (emailError) {
         console.error("Could not send an email verification code during sign in.", emailError);
         return response.status(503).json({
@@ -747,11 +794,13 @@ app.post("/api/auth/login", async (request, response, next) => {
       }
 
       return response.status(403).json({
-        error: alreadyActive
+        error: codeLocked
+          ? "This verification code has reached the three-attempt limit. Request another code after it expires."
+          : alreadyActive
           ? "A verification code is already active. Check your email and use that code; it remains valid for up to 30 minutes."
           : "A verification code has been sent to your email.",
         verificationRequired: true,
-        verificationCodeStatus: alreadyActive ? "active" : "sent"
+        verificationCodeStatus: codeLocked ? "locked" : alreadyActive ? "active" : "sent"
       });
     }
 
