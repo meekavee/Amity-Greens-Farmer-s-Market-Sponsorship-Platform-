@@ -6,6 +6,8 @@ const cors = require("cors");
 const crypto = require("crypto");
 const ExcelJS = require("exceljs");
 const express = require("express");
+const helmet = require("helmet");
+const { rateLimit } = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
 const mysql = require("mysql2/promise");
 const { google } = require("googleapis");
@@ -206,6 +208,7 @@ const allowedOrigins = new Set([
   "http://127.0.0.1:5500"
 ].filter(Boolean));
 
+app.use(helmet());
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin || allowedOrigins.has(origin)) {
@@ -214,6 +217,24 @@ app.use(cors({
 
     return callback(new Error("Origin is not allowed by CORS."));
   }
+}));
+app.use("/api", rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_request, response) => response.status(429).json({
+    error: "Too many requests. Please try again later."
+  })
+}));
+app.use("/api/auth", rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: false,
+  legacyHeaders: false,
+  handler: (_request, response) => response.status(429).json({
+    error: "Too many authentication requests. Please try again later."
+  })
 }));
 app.use(express.json({ limit: "8mb" }));
 

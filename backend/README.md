@@ -12,6 +12,28 @@ database available. Account signup and password reset also require a valid
 `BREVO_API_KEY` and a verified `BREVO_SENDER_EMAIL` in `backend/.env`.
 Without them, the API cannot send verification or reset codes.
 
+## Backend security
+
+- Helmet adds standard HTTP security headers to API responses.
+- API requests are limited to 300 per client IP per 15 minutes; authentication
+  requests have an additional limit of 20 per client IP per 15 minutes. A
+  `429` response means the client should wait before retrying. These limits
+  use in-memory storage, so they reset when the server restarts and are not
+  shared across multiple backend instances.
+- Passwords are bcrypt-hashed, bearer tokens expire after two hours, and
+  authentication and role checks protect private endpoints. Verification and
+  reset codes are stored as hashes and are time- and attempt-limited.
+- Database queries use MySQL parameterized statements, and foreign keys
+  enforce referential integrity and related-record cleanup.
+
+For production, configure HTTPS at the hosting platform or reverse proxy. If
+the API runs behind a proxy or in multiple instances, configure Express's
+trusted proxy and use a shared rate-limit store; do not trust arbitrary
+forwarded IP headers. Configure MySQL with a dedicated application account
+instead of `root`, a strong password, and only the privileges the API needs.
+Keep MySQL off the public internet and use TLS when connecting over a network.
+The `.env` file is ignored by Git; never commit production secrets.
+
 ## Database setup
 
 `backend/database/schema.sql` creates the tables for a fresh MySQL database.
