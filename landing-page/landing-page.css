@@ -131,27 +131,32 @@ button {
   margin: 20px auto 0;
   padding: 10px;
   text-align: center;
-  border: 2px solid #bf8d50;
+  border: 2px solid #093349;
   border-radius: 30px;
-  background-color: white;
   background-image: linear-gradient(#daac72, #daac72);
   background-repeat: no-repeat;
   background-position: left center;
   background-size: 0 100%;
-  color: #bf8d50;
+  color: #093349;
   transition: background-size 0.30s ease, color 0.30s ease;
   font-size: 20px;
   font-weight: bold ;
   display: block;
-  box-shadow: 0 2px 6px #bf8d50;
+  box-shadow: 0 2px 6px #093349, 0 12px 24px rgba(0,0,0,0.08);
+  background-color: rgba(255, 255, 255, 0.27);
+    backdrop-filter: blur(4px);
 }
 
 button:hover {
+  border: 2px solid #daac72;
   background-size: 100% 100%;
-  color: white; 
-  
+  color: white;
 }
 
+button:hover:after {
+  opacity: 0;
+
+}
 .bot-right {
   position: fixed;
   top: 50%;
@@ -209,7 +214,7 @@ button:hover {
     z-index: 999;
     border-radius: 30px;
     background-color: rgba(255, 255, 255, 0.27);
-    backdrop-filter: blur(8px);
+    backdrop-filter: blur(4px);
     width: 45dvw;
     min-width: 300px;
     height: 75dvh;

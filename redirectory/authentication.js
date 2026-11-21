@@ -12,11 +12,11 @@
 
   if (verificationMessage && pendingVerificationEmail) {
     verificationMessage.textContent = sessionStorage.getItem(pendingVerificationNoticeKey)
-      || `Enter the code sent to ${pendingVerificationEmail}. If you requested it within the last 30 minutes, use that same code; another email is sent only after it expires.`;
+      || `Please check your email ${pendingVerificationEmail} for the code sent to it.`;
     sessionStorage.removeItem(pendingVerificationNoticeKey);
   }
   if (passwordResetMessage && pendingPasswordResetEmail) {
-    passwordResetMessage.textContent = `If a verified account exists for ${pendingPasswordResetEmail}, a reset code is available. Use a code received within the last 30 minutes; another email is sent only after it expires.`;
+    passwordResetMessage.textContent = `Please check your email ${pendingPasswordResetEmail} for the code sent to it.`;
   }
 
   const termsDialog = document.querySelector(".terms-dialog");
@@ -201,9 +201,9 @@
         sessionStorage.setItem(
           pendingVerificationNoticeKey,
           error.verificationCodeStatus === "locked"
-            ? "This verification code has reached the three-attempt limit. Request another code after it expires."
+            ? "This verification code has reached the three-attempt limit. Please request a new code after 30 minutes."
             : error.verificationCodeStatus === "active"
-            ? "A verification code is already active. Check your email and use that code; it remains valid for up to 30 minutes."
+            ? "A verification code is already active. Please check your email and use that code.."
             : `A verification code has been sent to ${email}.`
         );
         window.location.href = "verification-code.html";
@@ -211,7 +211,7 @@
       }
 
       if (isSignUp && error.status === 409) {
-        alert("An account already exists for that email. Sign in to continue verification; use the existing code if it is still within its 30-minute validity period.");
+        alert("An account already exists for that email. Please log in or use a different email address.");
         return;
       }
 

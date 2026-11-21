@@ -756,7 +756,8 @@ footer br + br {
 }
 
 #sponsorship-form select {
-  width: 23%;
+  width: auto;
+  max-width: 50%;
   appearance: base-select;
   background: #eed3ad;
   font-weight: lighter;

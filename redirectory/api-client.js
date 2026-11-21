@@ -20,12 +20,14 @@
       backdrop-filter: blur(3px);
     }
     .amity-system-dialog__header {
+     background-color: #093349;
       padding: 20px 24px 12px;
       border-bottom: 1px solid #e8d7bd;
+      text-align: center;
     }
     .amity-system-dialog__title {
       margin: 0;
-      color: #093349;
+      color: white;
       font-size: 1.15rem;
       font-weight: 700;
     }
@@ -43,8 +45,8 @@
     }
     .amity-system-dialog__button {
       min-width: 92px;
-      min-height: 40px;
-      padding: 8px 18px;
+      min-height: 30px;
+      padding: 8px;
       border: 1px solid #093349;
       border-radius: 9px;
       color: #fffaf2;
@@ -52,6 +54,7 @@
       font: inherit;
       font-weight: 650;
       cursor: pointer;
+      align-self: center;
     }
     .amity-system-dialog__button:hover {
       background: #062332;
@@ -91,7 +94,7 @@
       const title = document.createElement("h2");
       title.className = "amity-system-dialog__title";
       title.id = "amity-system-dialog-title";
-      title.textContent = "AMITY Greens";
+      title.textContent = "Amity Greens";
       header.append(title);
 
       const body = document.createElement("p");

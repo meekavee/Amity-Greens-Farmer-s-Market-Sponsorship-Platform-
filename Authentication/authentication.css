@@ -158,7 +158,7 @@ input:not(.terms) {
   color: #bf8d50;
 }
 
-form h3:not(.forgotpass), a, button, p {
+form h3, a, button, p {
   text-align: center;
 }
 
