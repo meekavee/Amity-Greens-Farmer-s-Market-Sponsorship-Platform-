@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Am⚘ty Greens</title>
+        <link rel="icon" type="image/x-icon" href="../assets/branding/favicon%20(1).ico">
+        <link rel="stylesheet" href="admin-perspective.css"/>
+        <script src="../shared/js/api-client.js?v=20261104-system-dialogs" defer></script>
+        <script src="../shared/js/organizer.js?v=20261104-system-dialogs" defer></script>
+    </head>
+<body>
+
+    <div class="drawer">
+        <div class="avatar">
+            <img src="../assets/branding/amgr%20logo.png" alt="Amity Greens Icon"/>
+        </div>
+        
+        <p class="greetings">Welcome Back!</p>
+        <a class="profile-edit" href="Profile.html">Edit</a>
+        
+        <div class="drawer-select">
+            <h3 data-redirect="Dashboard.html">Dashboard</h3>
+            <h3 class="selected-tab" data-redirect="Application.html">Applications</h3>
+                      <h3 data-redirect="Budget.html">Budget</h3>
+            <h3 data-redirect="Calendar.html">Calendar</h3>
+            <h3 data-redirect="Settings.html">Settings</h3>
+            <h3 data-logout data-redirect="../landing-page/landing-page.html">Log Out</h3>
+        </div>
+    </div>
+
+    <div class="ceiling">
+    <h1 class="webname">Am⚘ty Greens </h1>
+    </div>
+
+    <div class="bg">
+      <div class="back" data-redirect="Application.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-undo2-icon lucide-undo-2"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg><h3>BACK</h3></div>
+
+      <div class="schedules">
+        <div class="col">
+          <div class="cal-avail">
+            <div id="date-title">Meeting Availability</div>
+            <div class="calendar">
+              <p id="availability-date-label">Choose a date range</p>
+              <div class="availability-calendar" role="group" aria-labelledby="availability-date-label">
+                <div class="availability-calendar-toolbar">
+                  <button id="availability-previous-month" type="button" aria-label="Previous month">&lt;</button>
+                  <h2 id="availability-month-label"></h2>
+                  <button id="availability-next-month" type="button" aria-label="Next month">&gt;</button>
+                </div>
+                <div class="availability-calendar-weekdays" aria-hidden="true">
+                  <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                </div>
+                <div id="availability-calendar-grid" class="availability-calendar-grid"></div>
+              </div>
+              <p id="availability-selected-date" aria-live="polite">Select a start date, then an end date. Click the same date twice for a single day.</p>
+              <input id="availability-date" type="hidden">
+              <input id="availability-end-date" type="hidden">
+            </div>
+          </div>
+          <div id="location-title">Location</div>
+          <div class="location">
+            <span>City Agriculture Office -Pagadian</span>
+          </div>
+        </div>
+
+        <div class="time-column">
+          <div class="time"><div id="time-title">Time Availability</div>
+            <div class="timeslot">
+              <label><input type="checkbox" value="07:00"> 8:00AM</label>
+              <label><input type="checkbox" value="09:00"> 9:00AM</label>
+              <label><input type="checkbox" value="11:00"> 10:00AM</label>
+              <label><input type="checkbox" value="1:00"> 11:00AM</label>
+              <label><input type="checkbox" value="13:00"> 1:00PM</label>
+              <label><input type="checkbox" value="14:00"> 2:00PM</label>
+              <label><input type="checkbox" value="15:00"> 3:00PM</label>
+              <label><input type="checkbox" value="16:00"> 4:00PM</label>
+              <label><input type="checkbox" value="17:00"> 5:00PM</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notify">
+        <p id="meeting-application-status" role="status" aria-live="polite" hidden></p>
+        <p id="meeting-current-status" role="status" aria-live="polite" hidden></p>
+        <button id="cancel-sponsor-meeting" type="button" hidden>Cancel confirmed meeting</button>
+        <button id="save-availability" type="button">Notify Sponsor</button>
+        <p id="calendar-connection-status" role="status" aria-live="polite"></p>
+      </div>
+
+    </div>
+    <dialog id="availability-published-dialog" aria-labelledby="availability-published-message">
+      <div class="availability-published-content">
+        <p id="availability-published-message">Sponsor has been notified! Meeting will be scheduled soon</p>
+        <button id="availability-published-ok" type="button">OK</button>
+      </div>
+    </dialog>
+</body>
+</html>

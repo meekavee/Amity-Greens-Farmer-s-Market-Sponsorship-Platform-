@@ -1,0 +1,377 @@
+button {
+  all: unset;
+  cursor: pointer;
+}
+
+body{
+  background-color: #093349;
+  z-index: -1;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  appearance: none;
+  background-color: #093349;
+  display: grid;
+  place-items: center;
+  height: 100dvh;
+  margin: 0;
+}
+
+.webname {
+  color: #bf8d50;
+  border: 2px solid #062332;
+  background-color: #062332;
+  width: 40px;
+  text-align: center;
+}
+
+.first-card .webname {
+  padding: 5px 30px 30px 15px;
+  right: 0;
+  position: absolute;
+  border-top-left-radius: 10px;
+  border-bottom-left-radius: 80px;
+}
+
+.webname h2 {
+  margin: 10% 0 10% 0;
+  font-size: 35px;
+}
+
+.second-card .webname {
+  padding: 30px 15px 5px 30px;
+  left: 0;
+  bottom: 0;
+  position: absolute;
+  border-top-right-radius: 80px;
+  border-bottom-right-radius: 10px;
+}
+
+.side-img {
+  position: fixed;
+  z-index: -999;
+  width: 100%;
+  height: 100%;
+  background-color: antiquewhite;
+  color: #bf8d50;
+  box-shadow: 2px 2px 2px 2px #062332;
+  display: flex;
+  flex-direction: column;
+  border-top-right-radius: 20px;
+  border-bottom-right-radius: 20px;
+  filter:brightness(1.1) blur(3.5px) ;
+}
+
+.bg{
+    display: grid;
+  place-items: center;
+  height: 100dvh;
+  margin: 0;
+}
+
+.container{
+  z-index: 1;
+  position: absolute;  
+  box-shadow: -15px 0 15px -5px #062332, 
+               15px 0 15px -5px #062332;
+  background-color: antiquewhite;
+  width: 25dvw;
+  height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  padding: 18px 14px 14px;
+  position: relative;
+}
+
+form{
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: calc(100% - 32px);
+  margin: 1dvw auto 0;
+  gap: 3dvh;
+  box-sizing: border-box;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  place-items: center;
+}
+
+
+.second-card {
+  position: relative;
+}
+
+.cards > div:not(.container){
+  filter: drop-shadow(0px 8px 160px black);
+  background-color: #093349;
+  width: 15dvw;
+  height: 85dvh;
+  box-shadow: -10px 0 10px -5px black, 
+               10px 0 10px -5px black;
+}
+
+.cards .first-card {
+  margin-right: -50%;
+  position: relative;
+}
+
+.cards .second-card {
+  margin-left: -50%;
+  position: relative;
+}
+
+input:not(.terms) {
+  width: 100%;
+  height: 30px;
+}
+
+.password-field {
+  display: block;
+  position: relative;
+  width: 100%;
+}
+
+.password-field input {
+  box-sizing: border-box;
+  padding-right: 38px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 30px;
+  width: 38px;
+  padding: 0;
+  color: #093349;
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.password-toggle:hover {
+  color: #bf8d50;
+}
+
+form h3, a, button, p {
+  text-align: center;
+}
+
+form .or {
+  margin: -2% auto;
+  text-align: center;
+}
+
+form #terms {
+  height: 15px;
+  width: 15px;
+}
+
+form .confirm-password-terms {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+form .termscon {
+    display: flex;
+    align-items: center; 
+    flex-direction: row;
+     gap: 3px;    
+}
+
+.terms-dialog {
+  width: min(520px, calc(100vw - 40px));
+  max-height: min(75dvh, 600px);
+  padding: 24px;
+  border: 2px solid #bf8d50;
+  border-radius: 12px;
+  color: #093349;
+  background: antiquewhite;
+  box-sizing: border-box;
+}
+
+.terms-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.terms-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.terms-dialog-heading h2 {
+  margin: 0;
+  color: #093349;
+}
+
+.terms-dialog-content {
+  max-height: 55dvh;
+  overflow-y: auto;
+  line-height: 1.6;
+}
+
+.terms-welcome-heading {
+  text-align: center;
+}
+
+.terms-dialog-close {
+  color: #093349;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.terms-dialog-done {
+  display: block;
+  margin: 16px 0 0 auto;
+  padding: 9px 18px;
+  border-radius: 8px;
+  color: antiquewhite;
+  background: #093349;
+}
+
+form h3 {
+   color: #093349;
+   font-size: 30px;
+   margin-bottom: 2%;
+}
+
+form button:not(.resend) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background-color: #093349;
+  color: antiquewhite;
+  padding: 10px 12px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+form .resend {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid #093349;
+  background-color: white;
+  color: #093349;
+  padding: 10px 12px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+form button:hover {
+  background-color: #062332;
+  color: #db8f32;
+  box-shadow: 1px 1px 2px black;
+}
+
+.password-field .password-toggle,
+.password-field .password-toggle:hover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  max-width: 38px;
+  height: 30px;
+  padding: 0;
+  background-color: transparent;
+  color: #bf8d50;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+form a {
+  color: #093349;
+  margin-top: -2%;
+}
+
+form a:hover {
+  color: #bf8d50;
+}
+
+.f-pass:not(#code) {
+  border-radius: 7px;
+  border: 2px solid #093349;
+  padding: 20px 15px 20px 15px;
+  color: #093349;
+  background-color: aliceblue;
+  display: flex;
+  flex-direction: column;
+  gap: 3dvh;
+}
+
+.f-pass #code {
+  width: 50%;
+  height: 5dvh;
+  margin: 0 20% 0 20%;
+}
+
+.f-pass .verify{
+  text-align: center;
+}
+
+.verification-popup {
+  border: 2px solid #093349;
+  border-radius: 12px;
+  padding: 20px 15px;
+  background-color: antiquewhite;
+  box-shadow: 0 8px 24px rgba(6, 35, 50, 0.35);
+}
+
+
+.back{
+  width: 90px;
+  height: 15px;
+  background-color: #093349;
+  border: 1px solid #062332;
+  border-radius: 10px;
+  box-shadow: 0 0 3px 0 #093349;
+  margin:1% 0 -4% 0;
+  color:white;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+  font-weight: lighter;
+  font-size:13px;
+  padding:10px 0 10px 0;
+}
+
+.back svg {
+  margin-left: 5px;
+  width: 20px;
+  height: 20px;
+}
+
+.verification-back {
+  margin: 0 0 20px;
+}
+
+.back:hover{
+  background-color: #062332;
+}
+
+.password-toggle svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}

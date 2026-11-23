@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Am⚘ty Greens</title>
+        <link rel="icon" type="image/x-icon" href="../assets/branding/favicon%20(1).ico">
+        <link rel="stylesheet" href="admin-perspective.css"/>
+        <script src="../shared/js/api-client.js?v=20261104-system-dialogs" defer></script>
+        <script src="../shared/js/organizer.js?v=20261104-system-dialogs" defer></script>
+    </head>
+    <body>
+
+    <div class="drawer">
+        <div class="avatar">
+            <img src="../assets/branding/amgr%20logo.png" alt="Amity Greens Icon"/>
+        </div>
+        <p class="greetings">Welcome Back!</p>
+        <a class="profile-edit" href="Profile.html">Edit</a>
+        
+        <div class="drawer-select">
+            <h3 data-redirect="Dashboard.html">Dashboard</h3>
+            <h3 data-redirect="Application.html">Applications</h3>
+            <h3 data-redirect="Budget.html">Budget</h3>
+            <h3 class="selected-tab">Calendar</h3>
+            <h3 data-redirect="Settings.html">Settings</h3>
+            <h3 data-logout data-redirect="../landing-page/landing-page.html">Log Out</h3>
+        </div>
+    </div>
+
+    <div class="ceiling">
+    <h1 class="webname">Am⚘ty Greens </h1>
+    </div>
+
+        <div class="bg">
+            <main class="calendar-page">
+                <div class="calendar-page-heading">
+                    <div>
+                    </div>
+                    <label class="search" for="calendar-event-search">
+                        <input id="calendar-event-search" type="search" placeholder="Sponsor or budget">
+                    </label>
+                </div>
+
+                <section id="next-upcoming" aria-label="Upcoming schedule">
+                    <article class="calendar-summary">
+                        <h3>Next scheduled event</h3>
+                        <div class="next-event">Loading events...</div>
+                    </article>
+                    <article class="calendar-summary">
+                        <h3>Upcoming Meeting(s)</h3>
+                        <div class="upcoming-meeting">Loading events...</div>
+                    </article>
+                </section>
+
+                <section class="calendar-card" aria-label="Monthly schedule calendar">
+                    <div class="calendar-toolbar">
+                        <div class="calendar-month-controls">
+                            <button id="calendar-previous-month" type="button" aria-label="Previous month"> << </button>
+                            <button id="calendar-today" type="button">Today</button>
+                            <button id="calendar-next-month" type="button" aria-label="Next month"> >> </button>
+                        </div>
+                        <h2 id="calendar-month-label"></h2>
+                        <div class="calendar-legend" aria-label="Calendar event types">
+                            <span><span class="calendar-legend-swatch calendar-legend-meeting" aria-hidden="true"></span>Meeting</span>
+                            <span><span class="calendar-legend-swatch calendar-legend-event" aria-hidden="true"></span>Event</span>
+                        </div>
+                    </div>
+                    <div class="calendar-weekdays" aria-hidden="true">
+                        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                    </div>
+                    <div id="calendar-grid" class="calendar-grid" aria-label="Calendar dates"></div>
+                    <section id="calendar-event-popup" class="calendar-event-popup" role="dialog" aria-labelledby="calendar-event-popup-title" hidden>
+                        <div class="calendar-event-popup-heading">
+                            <h2 id="calendar-event-popup-title">Add event</h2>
+                            <button id="calendar-event-cancel" type="button">Cancel</button>
+                        </div>
+                        <form id="calendar-event-form" class="calendar-event-form">
+                            <label>
+                                Event name
+                                <input id="calendar-event-summary" name="summary" type="text" maxlength="255" required>
+                            </label>
+                            <label>
+                                Start date
+                                <input id="calendar-event-start-date" name="startDate" type="date" required>
+                            </label>
+                            <label>
+                                End date
+                                <input id="calendar-event-end-date" name="endDate" type="date" required>
+                            </label>
+                            <label>
+                                Sponsorship category
+                                <select id="calendar-event-category" name="category" required>
+                                    <option value="">Select a category</option>
+                                    <option value="Financial">Financial</option>
+                                    <option value="In-Kind">In-Kind</option>
+                                    <option value="Media">Media</option>
+                                    <option value="Promotional">Promotional</option>
+                                </select>
+                            </label>
+                            <label>
+                                Given Budget
+                                <span class="calendar-budget-input">
+                                    <span aria-hidden="true">₱</span>
+                                    <input id="calendar-event-location" name="location" type="text" maxlength="255" required>
+                                </span>
+                            </label>
+                            <label>
+                                Description (optional)
+                                <textarea id="calendar-event-description" name="description" rows="3"></textarea>
+                            </label>
+                            <button type="submit">Add event</button>
+                            <p id="calendar-event-form-status" role="status" aria-live="polite"></p>
+                        </form>
+                    </section>
+                </section>
+
+                <section class="calendar-day-details" aria-live="polite">
+                    <div class="calendar-day-details-heading">
+                        <h2 id="calendar-selected-date">Select a date</h2>
+                        <span id="calendar-selected-count"></span>
+                    </div>
+                    <div id="calendar-selected-events" class="calendar-selected-events"></div>
+                </section>
+            </main>
+        </div>
+    </body>

@@ -15,13 +15,33 @@ const { google } = require("googleapis");
 const app = express();
 const port = Number(process.env.PORT || 3000);
 const jwtSecret = process.env.JWT_SECRET;
+const localLoadTestMode = process.env.NODE_ENV === "loadtest";
+const allowLocalLoadTestRateLimit = process.env.ALLOW_LOCAL_LOAD_TEST_RATE_LIMIT === "true";
+const configuredLoadTestApiLimit = Number(process.env.LOCAL_LOAD_TEST_API_LIMIT);
+const databaseHost = process.env.DB_HOST || "127.0.0.1";
+const isLocalLoadTestDatabase = /^amity_greens_loadtest_[a-z0-9_]+$/.test(process.env.DB_NAME || "");
+
+if (allowLocalLoadTestRateLimit && !localLoadTestMode) {
+  throw new Error("The load-test API rate-limit override requires NODE_ENV=loadtest.");
+}
+if (localLoadTestMode && !isLocalLoadTestDatabase) {
+  throw new Error("Load-test mode requires a dedicated DB_NAME beginning with amity_greens_loadtest_.");
+}
+if (localLoadTestMode && !["127.0.0.1", "localhost", "::1"].includes(databaseHost.toLowerCase())) {
+  throw new Error("Load-test mode requires a local DB_HOST (127.0.0.1, localhost, or ::1).");
+}
+if (allowLocalLoadTestRateLimit
+  && (!Number.isSafeInteger(configuredLoadTestApiLimit) || configuredLoadTestApiLimit <= 300)) {
+  throw new Error("LOCAL_LOAD_TEST_API_LIMIT must be an integer greater than 300.");
+}
+const apiRequestLimit = allowLocalLoadTestRateLimit ? configuredLoadTestApiLimit : 300;
 
 if (!jwtSecret) {
   throw new Error("JWT_SECRET must be set in the backend .env file.");
 }
 
 const pool = mysql.createPool({
-  host: process.env.DB_HOST || "127.0.0.1",
+  host: databaseHost,
   port: Number(process.env.DB_PORT || 3306),
   database: process.env.DB_NAME || "amity_greens",
   user: process.env.DB_USER || "root",
@@ -220,7 +240,7 @@ app.use(cors({
 }));
 app.use("/api", rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 300,
+  limit: apiRequestLimit,
   standardHeaders: true,
   legacyHeaders: false,
   handler: (_request, response) => response.status(429).json({
@@ -2955,18 +2975,28 @@ app.use((error, request, response, next) => {
   return sendError(response, 500, "An unexpected server error occurred.");
 });
 
-app.listen(port, () => {
+const onServerStart = () => {
   console.log(`Amity Greens API listening on port ${port}`);
+  if (localLoadTestMode) {
+    console.log(`Load-test mode is bound to 127.0.0.1; API rate limit is ${apiRequestLimit} requests per 15 minutes.`);
+  }
   purgeOldVerificationTokens().catch((error) => {
     console.error("Could not purge old email verification tokens.", error);
   });
+
   purgeExpiredUnverifiedUsers().catch((error) => {
     console.error("Could not delete expired unverified accounts.", error);
   });
   archiveExpiredApplications().catch((error) => {
     console.error("Could not archive expired sponsorship applications.", error);
   });
-});
+};
+
+if (localLoadTestMode) {
+  app.listen(port, "127.0.0.1", onServerStart);
+} else {
+  app.listen(port, onServerStart);
+}
 
 const verificationTokenCleanupInterval = setInterval(() => {
   purgeOldVerificationTokens().catch((error) => {
