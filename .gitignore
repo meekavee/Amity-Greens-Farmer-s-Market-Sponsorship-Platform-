@@ -1,5 +1,3 @@
-# Generated JMeter output
-/testing/jmeter/reports/
-/testing/jmeter/test-results/
-/testing/jmeter/logs/
+/testing/*
+!/testing/jmeter/
 /Amity-Greens-Chapter-10.docx
