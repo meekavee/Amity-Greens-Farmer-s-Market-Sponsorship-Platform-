@@ -1,0 +1,37 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1795534109480,484,POST /api/auth/login,200,OK,Authenticate load-test organizer 1-1,text,true,,1332,293,1,1,http://127.0.0.1:3001/api/auth/login,477,0,45
+1795534112782,1560,GET /api/applications,200,OK,Database report load profile 1-1,text,true,,1599,411,1,1,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1560,0,1
+1795534115355,702,GET /api/dashboard/report,200,OK,Database report load profile 1-1,text,true,,4541,385,2,2,http://127.0.0.1:3001/api/dashboard/report,702,0,0
+1795534116147,1691,GET /api/applications,200,OK,Database report load profile 1-2,text,true,,1599,411,2,2,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1691,0,1
+1795534117073,1625,GET /api/applications,200,OK,Database report load profile 1-1,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1625,0,0
+1795534118839,720,GET /api/dashboard/report,200,OK,Database report load profile 1-2,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,720,0,0
+1795534119707,967,GET /api/dashboard/report,200,OK,Database report load profile 1-1,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,967,0,0
+1795534119444,1687,GET /api/applications,200,OK,Database report load profile 1-3,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1687,0,1
+1795534120559,1661,GET /api/applications,200,OK,Database report load profile 1-2,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1661,0,0
+1795534122137,843,GET /api/dashboard/report,200,OK,Database report load profile 1-3,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,842,0,0
+1795534121690,1635,GET /api/applications,200,OK,Database report load profile 1-1,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1635,0,0
+1795534123235,754,GET /api/dashboard/report,200,OK,Database report load profile 1-2,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,754,0,0
+1795534124340,970,GET /api/dashboard/report,200,OK,Database report load profile 1-1,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,970,0,0
+1795534123982,1690,GET /api/applications,200,OK,Database report load profile 1-3,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1690,0,0
+1795534124994,1863,GET /api/applications,200,OK,Database report load profile 1-2,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1863,0,0
+1795534126682,1012,GET /api/dashboard/report,200,OK,Database report load profile 1-3,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,1012,0,0
+1795534126326,1706,GET /api/applications,200,OK,Database report load profile 1-1,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1705,0,0
+1795534127859,725,GET /api/dashboard/report,200,OK,Database report load profile 1-2,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,724,0,0
+1795534129039,824,GET /api/dashboard/report,200,OK,Database report load profile 1-1,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,824,0,0
+1795534128699,1759,GET /api/applications,200,OK,Database report load profile 1-3,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1759,0,0
+1795534129595,1898,GET /api/applications,200,OK,Database report load profile 1-2,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1898,0,0
+1795534131472,766,GET /api/dashboard/report,200,OK,Database report load profile 1-3,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,766,0,0
+1795534130869,1830,GET /api/applications,200,OK,Database report load profile 1-1,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1830,0,0
+1795534132509,774,GET /api/dashboard/report,200,OK,Database report load profile 1-2,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,774,0,0
+1795534133700,832,GET /api/dashboard/report,200,OK,Database report load profile 1-1,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,832,0,0
+1795534133252,1641,GET /api/applications,200,OK,Database report load profile 1-3,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1641,0,0
+1795534134288,1684,GET /api/applications,200,OK,Database report load profile 1-2,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1684,0,0
+1795534135897,915,GET /api/dashboard/report,200,OK,Database report load profile 1-3,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,915,0,0
+1795534135542,1742,GET /api/applications,200,OK,Database report load profile 1-1,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1742,0,0
+1795534136979,786,GET /api/dashboard/report,200,OK,Database report load profile 1-2,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,786,0,0
+1795534138296,957,GET /api/dashboard/report,200,OK,Database report load profile 1-1,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,957,0,0
+1795534137816,1629,GET /api/applications,200,OK,Database report load profile 1-3,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1629,0,0
+1795534138778,1793,GET /api/applications,200,OK,Database report load profile 1-2,text,true,,1599,411,3,3,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1793,0,0
+1795534140453,1118,GET /api/dashboard/report,200,OK,Database report load profile 1-3,text,true,,4541,385,3,3,http://127.0.0.1:3001/api/dashboard/report,1118,0,0
+1795534140266,1649,GET /api/applications,200,OK,Database report load profile 1-1,text,true,,1599,411,2,2,http://127.0.0.1:3001/api/applications?archive=all&page=1&pageSize=1,1649,0,0
+1795534141583,725,GET /api/dashboard/report,200,OK,Database report load profile 1-2,text,true,,4541,385,1,1,http://127.0.0.1:3001/api/dashboard/report,725,0,0

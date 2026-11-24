@@ -1,0 +1,2 @@
+Amity Greens API listening on port 3001
+Load-test mode is bound to 127.0.0.1; API rate limit is 10000 requests per 15 minutes.
