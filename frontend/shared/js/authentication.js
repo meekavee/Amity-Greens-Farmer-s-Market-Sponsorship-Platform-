@@ -16,7 +16,7 @@
     sessionStorage.removeItem(pendingVerificationNoticeKey);
   }
   if (passwordResetMessage && pendingPasswordResetEmail) {
-    passwordResetMessage.textContent = `Please check your email ${pendingPasswordResetEmail} for the code sent to it.`;
+    passwordResetMessage.textContent = `If a verified account exists for ${pendingPasswordResetEmail}, a reset code may have been sent. Enter it below if you received one.`;
   }
 
   const termsDialog = document.querySelector(".terms-dialog");
