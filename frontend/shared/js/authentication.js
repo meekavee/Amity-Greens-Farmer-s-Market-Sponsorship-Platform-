@@ -148,6 +148,15 @@
         if (passwordResetMessage) passwordResetMessage.textContent = result.message;
         window.location.href = "sign-in.html";
       }).catch((error) => {
+        if (error.code === "ORGANIZER_AUTH_REQUIRED") {
+          const organizationResetField = form.querySelector("#organization-reset-field");
+          const organizationResetInput = form.querySelector("#organization-reset-secret");
+          if (organizationResetField && organizationResetInput) {
+            organizationResetField.hidden = false;
+            organizationResetInput.required = true;
+            organizationResetInput.focus();
+          }
+        }
         if (passwordResetMessage) passwordResetMessage.textContent = error.message;
         if (submitButton) submitButton.disabled = false;
       });

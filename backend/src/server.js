@@ -727,7 +727,10 @@ app.post("/api/auth/reset-password", async (request, response, next) => {
       && !isValidOrganizerPasswordResetSecret(organizerPasswordResetSecret, expectedOrganizerSecret)) {
       await connection.rollback();
       transactionStarted = false;
-      return sendError(response, 403, "The organization authorization code is incorrect.");
+      return response.status(403).json({
+        error: "The organization authorization code is required or incorrect.",
+        code: "ORGANIZER_AUTH_REQUIRED"
+      });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
