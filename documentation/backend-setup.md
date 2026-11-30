@@ -86,6 +86,9 @@ usage while running; stop the test if the machine becomes unstable.
 - Passwords are bcrypt-hashed, bearer tokens expire after two hours, and
   authentication and role checks protect private endpoints. Verification and
   reset codes are stored as hashes and are time- and attempt-limited.
+- Unexpected API failures keep a generic client response. Development and
+  load-test logs include request and operation context with sensitive values
+  redacted; request bodies and authentication headers are not logged.
 - Database queries use MySQL parameterized statements, and foreign keys
   enforce referential integrity and related-record cleanup.
 

@@ -804,6 +804,7 @@ app.post("/api/auth/verify-email", async (request, response, next) => {
 });
 
 app.post("/api/auth/login", async (request, response, next) => {
+  let loginStage = "request validation";
   try {
     const email = normalizeEmail(request.body.email);
     const password = request.body.password;
@@ -812,16 +813,19 @@ app.post("/api/auth/login", async (request, response, next) => {
       return sendError(response, 400, "Email and password are required.");
     }
 
+    loginStage = "database user lookup";
     const [users] = await pool.execute(
       "SELECT id, email, password_hash, role, email_verified FROM users WHERE email = ?",
       [email]
     );
     const user = users[0];
 
+    loginStage = "password comparison";
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       return sendError(response, 401, "Invalid email or password.");
     }
 
+    loginStage = "email verification";
     if (!user.email_verified) {
       let alreadyActive;
       let codeLocked;
@@ -852,8 +856,10 @@ app.post("/api/auth/login", async (request, response, next) => {
       emailVerified: Boolean(user.email_verified)
     };
 
+    loginStage = "JWT signing and response serialization";
     return response.json({ user: publicUser, token: createToken(publicUser) });
   } catch (error) {
+    request.authErrorStage = loginStage;
     return next(error);
   }
 });
@@ -2966,8 +2972,56 @@ app.put("/api/calendar/events/:id", requireAuth, requireRole("organizer"), async
 });
 
 // Centralized API error response and server startup.
+const sanitizeDiagnosticText = (value, request) => {
+  let text = String(value)
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted JWT]")
+    .replace(/\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}/g, "[redacted password hash]")
+    .replace(
+      /\b(password(?:_hash)?|token|access_token|refresh_token|authorization|jwt[_-]?secret|secret)\b\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;]+)/gi,
+      "$1=[redacted]"
+    )
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted]");
+  const sensitiveValues = [
+    jwtSecret,
+    request.body?.password,
+    request.body?.password_hash,
+    request.body?.token,
+    request.headers.authorization
+  ].filter((secret) => typeof secret === "string" && secret.length > 0);
+
+  for (const secret of sensitiveValues) {
+    text = text.split(secret).join("[redacted]");
+  }
+
+  return text;
+};
+
+const isDiagnosticEnvironment = process.env.NODE_ENV === "development" || localLoadTestMode;
+
 app.use((error, request, response, next) => {
-  console.error(error);
+  if (isDiagnosticEnvironment) {
+    const details = error instanceof Error
+      ? {
+          name: sanitizeDiagnosticText(error.name, request),
+          message: sanitizeDiagnosticText(error.message, request),
+          stack: sanitizeDiagnosticText(error.stack || "", request)
+        }
+      : { message: "A non-Error value was thrown." };
+    const errorCode = error && typeof error === "object" ? error.code : undefined;
+    if (typeof errorCode === "string" && /^[A-Z0-9_]{1,64}$/.test(errorCode)) {
+      details.code = errorCode;
+    }
+
+    console.error("API request failed.", {
+      method: request.method,
+      path: request.path,
+      stage: request.authErrorStage,
+      error: details
+    });
+  } else {
+    console.error("API request failed.");
+  }
+
   if (response.headersSent) {
     return next(error);
   }
