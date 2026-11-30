@@ -21,7 +21,6 @@
             <h3 data-redirect="Application.html">Applications</h3>
             <h3 data-redirect="Budget.html">Budget</h3>
             <h3 data-redirect="Calendar.html">Calendar</h3>
-            <h3 data-redirect="Settings.html">Settings</h3>
             <h3 data-logout data-redirect="../landing-page/landing-page.html" class="log-out">Log Out</h3>
         </div>
     </div>
@@ -39,6 +38,15 @@
             <input id="organizer-profile-image-input" type="file" accept="image/png, image/jpeg, image/webp"/>
             <p class="organizer-profile-hint">JPEG, PNG, or WebP; maximum file size 2 MB.</p>
             <p id="organizer-profile-status" role="status" aria-live="polite"></p>
+        </section>
+        <section class="organizer-settings-card" aria-labelledby="organizer-settings-heading">
+            <section class="google-calendar-settings" aria-labelledby="google-calendar-heading">
+                <h3 id="google-calendar-heading">Google Calendar Synchronization</h3>
+                <p>Connect your Google account to sync organizer calendar events, budget plans, and confirmed sponsor meetings.</p>
+                <p id="google-calendar-settings-status" role="status" aria-live="polite">Checking Google Calendar connection...</p>
+                <button id="google-calendar-settings-connect" type="button" disabled>Connect Google Calendar</button>
+                <p class="organizer-settings-hint">If Google Calendar sync stops working or authorization is missing, reconnect here.</p>
+            </section>
         </section>
     </main>
 </body>

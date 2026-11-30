@@ -103,8 +103,8 @@ z-index: 1;
     left: 50%;
   transform: translate(-50%, -50%) scaleX(-1);
     opacity: 0.75;
-    width: 92dvw;
-    height: 85dvh;
+    width: 98dvw;
+    height: 99dvh;
     object-fit: fill;
     object-position: center;
     border-radius: 30px;
@@ -138,12 +138,12 @@ button {
   background-position: left center;
   background-size: 0 100%;
   color: #093349;
-  transition: background-size 0.30s ease, color 0.30s ease;
+  transition: background-size 0.20s ease, color 0.30s ease;
   font-size: 20px;
   font-weight: bold ;
   display: block;
   box-shadow: 0 2px 6px #093349, 0 12px 24px rgba(0,0,0,0.08);
-  background-color: rgba(255, 255, 255, 0.27);
+  background-color: rgba(255, 255, 255, 0.059);
     backdrop-filter: blur(4px);
 }
 
@@ -169,11 +169,23 @@ button:hover:after {
   overflow: hidden;
 }
 
+.bot-right::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(to right, #093349 0%, transparent 7%, transparent 93%, #093349 100%),
+    linear-gradient(to bottom, #093349 0%, transparent 7%, transparent 93%, #093349 100%);
+  pointer-events: none;
+}
+
 .social-icons {
   position: absolute;
-  right: 2.5rem;
-  bottom: 1.5rem;
-  z-index: 10;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 2;
   display: flex;
   gap: 0.8rem;
   align-items: center;
@@ -195,8 +207,8 @@ button:hover:after {
 }
 
 .social-link svg {
-  width: 200px;
-  height: 200px;
+  width: 1.5rem;
+  height: 1.5rem;
   fill: #093349;
 }
 
@@ -208,7 +220,7 @@ button:hover:after {
 
 .preview{
     position: fixed;
-    left: 8dvw;
+    left: 10dvw;
     top: 53%;
     transform: translateY(-50%);
     z-index: 999;
@@ -359,7 +371,7 @@ button:hover:after {
   background-color: antiquewhite;
   overflow: hidden;
   position: relative;
-  transition: transfor 0.023s ease;
+  transition: transform 0.3s ease;
 }
 
 .staff:hover, .staff2:hover {
@@ -457,4 +469,258 @@ button:hover:after {
 .question h3,
 .question h5 {
   margin: 0 0 5px;
+}
+
+@media (max-width: 900px) {
+  .preview {
+    left: 5vw;
+    width: 55vw;
+    min-width: 0;
+    padding: clamp(20px, 4vw, 32px);
+  }
+
+  .short-desc {
+    width: 100%;
+  }
+
+  .about-layout,
+  .faq-layout {
+    gap: 24px;
+  }
+
+  #abt {
+    padding: 20px clamp(20px, 5vw, 56px);
+  }
+}
+
+@media (max-width: 700px) {
+  body {
+    min-height: 100dvh;
+    height: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  header {
+    margin-top: 0;
+    padding: 10px 14px;
+    gap: 6px;
+    background: rgba(9, 51, 73, 0.96);
+  }
+
+  header > .webname {
+    font-size: clamp(1.1rem, 5vw, 1.5rem);
+    white-space: nowrap;
+  }
+
+  .lp-ceiling {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    margin: 0;
+  }
+
+  .lp-ceiling > h2 {
+    padding: 0 6px;
+    font-size: 0.95rem;
+  }
+
+  .lp-ceiling > button {
+    padding: 8px 10px;
+  }
+
+  .lp-ceiling > button + button {
+    margin-left: 0;
+  }
+
+  .bot-right {
+    position: fixed;
+    width: calc(100% - 20px);
+    height: calc(100dvh - 20px);
+    border-radius: 20px;
+  }
+
+  .bg-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .preview {
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: min(100% - 28px, 620px);
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    margin: 112px auto 32px;
+    padding: clamp(20px, 6vw, 32px);
+    border-radius: 20px;
+  }
+
+  .welcome h2 {
+    font-size: clamp(1.7rem, 8vw, 2.5rem);
+  }
+
+  .short-desc {
+    margin: 16px 0;
+    padding: 0;
+  }
+
+  .preview > button {
+    width: min(100%, 280px);
+    min-height: 48px;
+    height: auto;
+    margin-top: 12px;
+  }
+
+  .social-icons {
+    right: 12px;
+    bottom: 12px;
+  }
+
+  #template {
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: calc(100% - 24px);
+    height: auto;
+    max-height: none;
+    margin: 112px auto 24px;
+    overflow: visible;
+    border-radius: 20px;
+  }
+
+  .about-layout,
+  .faq-layout {
+    display: flex;
+    flex-direction: column;
+    margin: 16px;
+  }
+
+  #abt {
+    width: 100%;
+    padding: 20px clamp(16px, 5vw, 28px);
+    line-height: 1.7;
+  }
+
+  #abt h2,
+  #FIND-US h2,
+  #staff,
+  #faqs {
+    font-size: clamp(1.5rem, 6vw, 2rem);
+  }
+
+  #picture,
+  .faq-picture {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 10px;
+  }
+
+  #picture .quartet-frame,
+  .faq-picture .quartet-frame {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    flex: none;
+  }
+
+  .faq-content,
+  .question {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .faqs,
+  #faqs {
+    margin: 20px 0;
+    padding: 0;
+  }
+
+  .question h5 {
+    line-height: 1.7;
+  }
+
+  #FIND-US {
+    padding: 0 12px;
+  }
+
+  .staff-card {
+    margin: 12px;
+  }
+
+  .staff,
+  .staff2 {
+    width: clamp(110px, 28vw, 180px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  .img-quartet {
+    width: calc(100% - 24px);
+    margin: 48px auto;
+  }
+
+  .img-quartet h2 {
+    font-size: clamp(1.5rem, 6vw, 2rem);
+  }
+
+  .quartet-carousel {
+    width: 100%;
+  }
+
+  .quartet-frame {
+    flex-basis: min(78vw, 420px);
+  }
+
+  .img-quartet .quartet {
+    height: clamp(220px, 60vw, 350px);
+  }
+
+  .quartet-arrow {
+    width: 36px;
+    height: 36px;
+  }
+
+  .quartet-arrow-left {
+    left: 6px;
+  }
+
+  .quartet-arrow-right {
+    right: 6px;
+  }
+
+  #abt h2,
+  #FIND-US h2 {
+    margin-top: 24px;
+  }
+
+  footer {
+    width: 100%;
+    padding: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .lp-ceiling {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .preview,
+  #template {
+    margin-top: 132px;
+  }
+
+  .modal-actions {
+    flex-wrap: wrap;
+  }
 }

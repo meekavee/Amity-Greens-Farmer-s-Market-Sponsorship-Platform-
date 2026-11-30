@@ -14,66 +14,40 @@ Without them, the API cannot send verification or reset codes.
 
 ## Local database load test
 
-The `testing/jmeter/test-plans/Amity Greens load test.jmx` plan measures the organizer dashboard
-report against synthetic sponsorship applications; `/api/health` only runs
-`SELECT 1` and is not suitable for measuring database growth. The seed utility
-creates and uses only a dedicated database whose name begins with
-`amity_greens_loadtest_`. It refuses to run unless that database prefix and an
-explicit confirmation are set and `DB_HOST` resolves to the local machine
-(`127.0.0.1`, `localhost`, or `::1`).
+The worksheet load test is documented in
+`testing/jmeter/LEVEL1-LOAD-TEST.md`. It follows Part B of the IT305 testing
+worksheet: hold users constant at 3 while increasing synthetic application
+rows through 1,000, 10,000, 50,000, 100,000, and 200,000. The JMeter plan
+reads the authenticated organizer applications list and dashboard report;
+`/api/health` alone only runs `SELECT 1` and does not measure database growth.
 
-From the repository root, seed 50,000 synthetic application records. The
-utility accepts a count from 1 to 200,000, so it can also seed other stages:
-
-```powershell
-$env:DB_NAME = "amity_greens_loadtest_run1"
-$env:LOAD_TEST_SEED_CONFIRM = "YES"
-npm --prefix backend run seed:load-test -- 50000
-```
-
-The script prints the temporary organizer email and password. In the PowerShell
-window used to run JMeter, set the password (and email if changed):
+Do not seed or run JMeter until the instructor approves the plan and
+acceptance criteria. After approval, the all-level runner creates and uses
+only a dedicated database whose name begins with
+`amity_greens_loadtest_`. It forces `DB_HOST=127.0.0.1`, requires explicit
+seed confirmation, and runs the five example data levels. It stops if the
+selected API port is occupied or a JMeter sample fails. Run from the
+repository root:
 
 ```powershell
-$env:LOAD_TEST_EMAIL = "loadtest-organizer@example.invalid"
-$env:LOAD_TEST_PASSWORD = "<temporary password printed by the seed script>"
+.\scripts\windows\run-worksheet-load-levels.ps1 `
+  -JMeterPath "C:\path\to\apache-jmeter\bin\jmeter.bat" `
+  -Port 3001 `
+  -DatabaseName "amity_greens_loadtest_my_run"
 ```
 
-Start the backend in a separate PowerShell window using the same dedicated
-database, with the rate-limit increase explicitly enabled for local testing:
-
-```powershell
-$env:DB_NAME = "amity_greens_loadtest_run1"
-$env:PORT = "3001"
-$env:NODE_ENV = "loadtest"
-$env:ALLOW_LOCAL_LOAD_TEST_RATE_LIMIT = "true"
-$env:LOCAL_LOAD_TEST_API_LIMIT = "10000"
-npm --prefix backend start
-```
-
-Load-test mode binds the server to `127.0.0.1`. The normal API limit remains
-300 requests per IP per 15 minutes unless both the load-test environment and
-the explicit override are enabled. Authentication retains its separate
-20-request limit; the JMeter plan logs in once per run.
-
-Run the staged profiles from the repository root:
-
-```powershell
-.\scripts\windows\run-load-test-profiles.ps1 -JMeterPath "C:\path\to\apache-jmeter\bin\jmeter.bat" -Port 3001 -RecordCount 50000
-```
-
-The script runs 3, 15, 25, 50, and 100 virtual users against the selected
-record count. It measures the authenticated applications list and dashboard
-report, and checks that the applications endpoint sees the requested number
-of records. It creates a separate JTL results file and HTML dashboard report
-for each stage; open each report's `index.html`. The default profile ramps up
-over 10 seconds, runs for 30 seconds, and paces each virtual user by one
-second. The runner stops at the first stage containing failed samples instead
-of increasing load further. To compare database sizes, reseed with a new count
-and rerun with the same `-RecordCount` value, for example 100000. These
-measurements describe this local machine and test dataset, not a universal
-maximum database capacity. Monitor MariaDB and machine CPU, memory, and disk
-usage while running; stop the test if the machine becomes unstable.
+The runner starts and stops its own backend process on localhost. It replaces
+only the synthetic application rows between levels and leaves the dedicated
+database at 200,000 synthetic applications when successful. Each level gets
+three JTL files and three HTML reports. Record the results in
+`testing/jmeter/Load_Test_Tracker_All_Levels.xlsx`; exclude the one-time
+`PRE-TEST` login from response-time calculations. The supplied image's 300,
+1,500, and 10,000 maximum-VU values are references only and are not this load
+test's data levels or user settings. Plan any stress test separately under
+Part C and only after approval; do not conduct UAT as part of this load test.
+These measurements describe this local machine and test dataset, not a
+universal maximum database capacity. Monitor MariaDB and machine CPU, memory,
+and disk usage while running; stop the test if the machine becomes unstable.
 
 ## Backend security
 

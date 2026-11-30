@@ -1609,7 +1609,7 @@ app.get("/api/calendar/oauth2callback", async (request, response) => {
     }
     stateValidated = true;
     if (authorizationError || !code) {
-      return response.redirect(303, `${clientOrigin}/organizer-pov/Settings.html?calendar=error`);
+      return response.redirect(303, `${clientOrigin}/organizer-pov/Profile.html?calendar=error`);
     }
 
     const oauthClient = getGoogleOAuthClient();
@@ -1624,7 +1624,7 @@ app.get("/api/calendar/oauth2callback", async (request, response) => {
       refreshToken = storedTokens[0]?.refresh_token;
     }
     if (!refreshToken) {
-      return response.redirect(303, `${clientOrigin}/organizer-pov/Settings.html?calendar=missing-refresh-token`);
+      return response.redirect(303, `${clientOrigin}/organizer-pov/Profile.html?calendar=missing-refresh-token`);
     }
 
     await pool.execute(
@@ -1639,12 +1639,12 @@ app.get("/api/calendar/oauth2callback", async (request, response) => {
 
     const destination = stateData.applicationId
       ? `schedule-availability.html?calendar=connected&applicationId=${encodeURIComponent(stateData.applicationId)}`
-      : "Settings.html?calendar=connected";
+      : "Profile.html?calendar=connected";
     return response.redirect(303, `${clientOrigin}/organizer-pov/${destination}`);
   } catch (error) {
     console.error(error);
     if (stateValidated) {
-      return response.redirect(303, `${clientOrigin}/organizer-pov/Settings.html?calendar=error`);
+      return response.redirect(303, `${clientOrigin}/organizer-pov/Profile.html?calendar=error`);
     }
     return response.status(400).send("Google Calendar connection failed.");
   }

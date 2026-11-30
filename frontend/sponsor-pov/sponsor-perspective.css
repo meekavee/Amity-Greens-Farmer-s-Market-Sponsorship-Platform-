@@ -19,6 +19,16 @@ html {
   scrollbar-width: none;
 }
 
+html.frontpage {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.frontpage {
+    scroll-behavior: auto;
+  }
+}
+
 html::-webkit-scrollbar {
   display: none;
 }
@@ -36,33 +46,55 @@ body:not(#profile) {
 .ceiling {
   z-index: 999;
   position: fixed;
-  top: 0;
   left: 0;
-  width: 100dvw;
-  height: 10dvh;
-  background-color: #093349;
+  right: 0;
+  box-sizing: border-box;
+  margin: 3dvh auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px clamp(4px, 0.7vw, 10px);
+  width: 95dvw;
+  height: 9dvh;
+  min-height: 9dvh;
+  padding: 4px clamp(8px, 1.5vw, 24px);
+  background-color: #093349bd;
+  backdrop-filter: blur(4px);
   color: #bf8d50;
   box-shadow: 0 6px 10px -6px #062230;
-  
+  border-radius: 30px;
+  transition: background-color 0.2s ease;
+}
+
+.ceiling:hover {
+  background-color: #093349f2;
+}
+
+.ceiling--solid {
+  position: absolute;
+  background-color: #093349f2;
 }
 
 .ceiling nav {
+  flex: 1 1 14rem;
   display: flex;
   justify-content: center;
-  align-items: stretch;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 0;
-  font-size: 3.2dvh;
+  min-width: 0;
+  font-size: clamp(0.7rem, 2.2dvh, 1rem);
   font-weight: 100;
-  height: 100%;
 }
 
 .ceiling nav a {
   display: flex;
   align-items: center;
-  height: 100%;
-  padding: 0 14px;
-  width: auto;
-  flex: 0 0 auto;
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 5px clamp(5px, 0.6vw, 8px);
+  flex: 0 1 auto;
 }
 
 .ceiling nav > div {
@@ -73,16 +105,20 @@ body:not(#profile) {
 
 .ceiling nav a:hover {
   background-color: #062230;
+  color: #ede2cdcc;
+  border-radius: 15px;
 }
 
 .left-ceiling {
-  position: absolute;
-  top: 50%;
-  right: 3%;
-  transform: translateY(-50%);
+  position: static;
   display: flex;
   align-items: center;
-  gap: 18px;
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  margin-right: 10px;
+  gap: clamp(14px, calc(0.7vw + 10px), 20px);
+  min-width: 0;
 }
 
 .notification-anchor {
@@ -219,6 +255,16 @@ body:not(#profile) {
   color: #bf8d50;
 }
 
+.notif {
+  width: clamp(24.2px, 3.872dvh, 31.46px);
+  height: auto;
+}
+
+.gear {
+  width: clamp(26.62px, 4.235dvh, 33.88px);
+  height: auto;
+}
+
 .notif:focus-visible {
   outline: 2px solid #eec894;
   outline-offset: 4px;
@@ -234,19 +280,52 @@ body:not(#profile) {
 }
 
 .ceiling .webname {
-  position: absolute;
-  left: 2%;
-  top: 50%;
-  margin: 0;
-  transform: translateY(-50%);
+  position: static;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 0 0 10px;
+  font-size: clamp(0.8rem, 2.2vw, 1.4rem);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  transition: color 0.25s ease, text-shadow 0.25s ease;
+}
+
+.ceiling .webname:hover {
+  color: #ede2cdcc;
+ }
+
+@media (max-width: 720px) {
+  .ceiling {
+    height: auto;
+    min-height: 8dvh;
+    padding: 4px 8px;
+  }
+
+  .ceiling nav {
+    order: 2;
+    flex: 1 0 100%;
+    font-size: clamp(0.7rem, 2.5vw, 0.9rem);
+  }
+
+  .left-ceiling {
+    order: 1;
+  }
+
+  .ceiling nav a {
+    min-height: 24px;
+    padding: 2px 6px;
+  }
 }
 
 .profile {
   background: #eed3ad;
   border: 1px solid #daac72;
   border-radius: 50%;
-  width: 45px;
-  height: 45px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: clamp(29.04px, 4.84dvh, 41.14px);
+  aspect-ratio: 1;
+  height: auto;
   position: relative;
   transform: none;
   transition: transform 0.45s ease;
@@ -255,7 +334,6 @@ body:not(#profile) {
 .profile:hover {
   border: 1px solid #bf8d50;
   box-shadow: 2px auto  #bf8d50;
-  transform: scale(1.2); 
   
 }
 
@@ -293,8 +371,8 @@ body:not(#profile) {
 
 #images {
   top: 0;
-  width: 100%;
-  margin: 20px auto 70px;
+  width: 100dvw;
+  margin: 0 auto 70px;
   overflow: hidden;
   display: grid;
   gap: 15px;
@@ -303,9 +381,14 @@ body:not(#profile) {
 }
 
 #images img {
+  top: 0;
+  position: relative;
+  display: block;
+  box-sizing: border-box;
   width: 100dvw;
   height: 300px;
   object-fit: cover;
+  object-position: center top;
   background-color: #daac72;
   border: 1px solid #bf8d50;
   box-shadow: 2px 2px 6px #3c2c1a;
@@ -315,8 +398,8 @@ body:not(#profile) {
 
 
 .img-quartet {
-  width: min(100dvw, 1300px);
-  margin: 8% auto 8%;
+  width: min(80dvw, 1300px);
+  margin: 20dvh auto;
 }
 
 .img-quartet h2{
@@ -336,7 +419,7 @@ body:not(#profile) {
 
 .quartet-track {
   display: flex;
-  gap: 5px;
+  gap: 0;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -386,8 +469,8 @@ body:not(#profile) {
 }
 
 .img-quartet .quartet {
-  width: 100%;
-  height: 350px;
+  width: 98%;
+  height: 280px;
   object-fit: cover;
   transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
@@ -438,7 +521,7 @@ body:not(#profile) {
   isolation: isolate;
   overflow: hidden;
   width: 30%;
-  margin: 30px auto;
+  margin: 10dvh auto 20dvh;
   padding: 10px;
   text-align: center;
   border-radius: 15px;
@@ -496,15 +579,15 @@ body:not(#profile) {
 }
 
 #abt {
-  width: 70dvw;
+  width: 60dvw;
   margin:8% auto 5%;
-  padding: 20px 50px 50px 50px;
+  padding: 20px 50px;
   text-align: center;
   background-color: antiquewhite;
   color: #093349;
   border: 3px dotted #093349;
   border-radius: 25px;
-  line-height: 1.6;
+  line-height: 1.7;
   height: auto;
 }
 
@@ -667,15 +750,15 @@ footer br + br {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30dvh;
-  height: 30dvh;
+  width: 25dvh;
+  height: 25dvh;
   border: 1px solid #062230;
   border-radius: 50%;
   box-sizing: border-box;
   background-color: #eed3ad;
   overflow: hidden;
   position: relative;
-  transition: transfor 0.023s ease;
+  transition: transform 0.3s ease;
 }
 
 .staff:hover, .staff2:hover {
@@ -727,7 +810,7 @@ footer br + br {
 #sponsorship-form {
   display: flex;
   flex-direction: column;
-  font-size: 25px;
+  font-size: 23px;
   font-weight: bold;
   margin: 50px 0 px 0;
   padding-left: 6%;
@@ -738,8 +821,8 @@ footer br + br {
 #sponsorship-form input {
   padding-left: 15px;
   width: 20dvw;
-  height: 40px;
-  font-size: 20px;
+  height: 30px;
+  font-size: 18px;
 }
 
 #sponsorship-form textarea {
@@ -748,7 +831,7 @@ footer br + br {
   height: auto;
   margin-bottom: 20px;
   padding-left: 15px;
-  font-size: 22px;
+  font-size: 18px;
   line-height: 1.5;
   box-sizing: border-box;
   overflow-y: hidden;
@@ -797,7 +880,7 @@ footer br + br {
   background-color: #093349;
   color: #bf8d50;
   box-shadow: 0 0 5px 0 #062332;
-  transform: scale(1.-11); 
+  transform: translateY(2px); 
 }
 #sponsorship-form p{
   margin-top: 30px;
@@ -837,32 +920,34 @@ footer br + br {
 .align {
   display: flex;
   flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  margin: auto;
   gap: 30px;
 }
 
 #profile {
-  font-size: 15px;
+  box-sizing: border-box;
+  font-size: 20px;
   background-color: #eacca2;
-  margin-top: 10%;
-  margin-bottom: 5%;
-  padding: 30px;
+  margin: 7% 0 2%;
+  padding: 22.5px;
   border: 1px solid rgba(6, 34, 48, 0.12);
   border-radius: 5px;
-  width: 30dvw;
-  height: 35dvw;
-  max-width: 50dvw;
-  max-height: 40dvw;
+  width: calc(22.5dvw + 46.5px);
+  height: calc(34.65dvw + 61.38px);
+  max-width: calc(37.5dvw + 46.5px);
+  max-height: calc(39.6dvw + 61.38px);
   box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   display: flex;
   flex-direction: column;
-  align-self: flex-start;
-  margin-left: 3dvw;
   border-radius: 40px;
 }
 .profile-info, .history-info, #edit-profile h2{
   margin-top: 5px;
   text-align: center;
-  font-size: 25px;
+  font-size: 24px;
 }
 
 .avatar {
@@ -876,37 +961,49 @@ footer br + br {
 }
 
 #profile .avatar {
-  width: 200px;
-  height: 200px;
+  width: 150px;
+  height: 150px;
   border: 2px solid #093349;
   align-self: center;
-  margin: 5px 0 30px 0;
+  margin: 4px 0 22.5px;
   background-color: #eed3ad;
   border-radius: 0;
 }
 
 .align .sign-out {
-  margin-top: 20px;
+  flex: 0 0 auto;
+  margin-top: auto;
   margin-left: auto;
   margin-right: auto;
   border: 1px solid rgb(154, 31, 31);
   background-color: antiquewhite;
   border-radius: 5px;
   color: rgb(154, 31, 31);
-  width: 120px;
-  height: 35px;
-  margin-bottom: 8px;
+  width: auto;
+  height: 26.25px;
+  margin-bottom: 0;
   padding: 5px;
   display: flex;
   justify-content: center;
   align-items: center;
   text-align: center;
+  transition: background-color 0.2s ease;
+}
+
+.align .sign-out svg {
+  width: 27px;
+  height: 27px;
 }
 
 .sign-out:hover {
   border: 1px solid rgb(154, 31, 31);
   background-color: rgb(154, 31, 31);
   color: antiquewhite;
+}
+
+.align .sign-out h4 {
+  margin: 0;
+  font-size: 0.75em;
 }
 
 .edit {
@@ -926,12 +1023,17 @@ footer br + br {
 }
 
 #profile h2:not(.profile-info) {
-  margin-top: 5px;
+  margin: 4px 0;
   gap: 1%;
+}
+
+#profile .profile-field + .profile-field {
+  margin-top: 7%;
 }
 
 .profile-field {
   font-weight: 700;
+  font-size: 18px;
 }
 
 .profile-label {
@@ -940,28 +1042,30 @@ footer br + br {
 
 .profile-value {
   display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
   font-weight: 300;
   background-color: #bfd8e8;
-  padding: 2px 18px 2px 18px;
+  padding: 2px 13.5px;
   margin-left: 0.5px;
+  overflow-wrap: anywhere;
 }
 
 .history-meeting-group {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-self: flex-start;
   gap: 12px;
-  width: calc(45dvw + 62px);
-  height: calc(35dvw + 62px);
-  margin: 10% 3dvw 5% 0;
+  width: calc(33.75dvw + 46.5px);
+  height: calc(34.65dvw + 61.38px);
+  margin: 7% 0 2%;
 }
 
 #history,
 #meeting {
   box-sizing: border-box;
   background-color: #eed3ad;
-  padding: 30px;
+  padding: 22.5px;
   border: 1px solid rgba(6, 34, 48, 0.12);
   box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   border-radius: 5px;
@@ -979,22 +1083,22 @@ footer br + br {
 
 #meeting {
   width: 100%;
-  flex: 0 0 calc(15% + 15px);
+  flex: 0 0 calc(15% + 11px);
   order: 1;
   background-color: #093349;
   color: antiquewhite;
   border-radius: 20px;
-  font-size: 15px;
-  padding: 10px 20px;
+  font-size: 18px;
+  padding: 7.5px 15px;
 }
 
 #meeting .history-info {
   text-align: left;
-  font-size: 20px;
+  font-size: 15px;
 }
 
 #meeting-status {
-  margin: 8px 0;
+  margin: 6px 0;
   font-size: 0.64em;
 }
 
@@ -1033,8 +1137,8 @@ footer br + br {
 }
 
 .meeting-date-time {
-  margin: 0 0 8px;
-  font-size: 2em;
+  margin: 0 0 6px;
+  font-size: 1.5em;
 }
 
 .meeting-location {
@@ -1043,7 +1147,7 @@ footer br + br {
 }
 
 .history-info {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .application-history-table {
@@ -1055,9 +1159,10 @@ footer br + br {
 
 .application-history-table th,
 .application-history-table td {
-  padding: 12px 10px;
+  padding: 9px 7.5px;
   border-bottom: 1px solid #c9b69e;
   white-space: nowrap;
+  font-size: 12px;
 }
 
 .application-history-table th {
@@ -1267,12 +1372,14 @@ footer br + br {
     width: 100%;
     flex-direction: column;
     align-items: center;
+    justify-content: flex-start;
+    margin: 0 auto;
   }
 
   #profile,
   .history-meeting-group {
     box-sizing: border-box;
-    width: calc(100% - 32px);
+    width: 75%;
     max-width: none;
     height: auto;
     min-height: 0;
@@ -1299,23 +1406,23 @@ footer br + br {
 
   #history {
     width: 100%;
-    padding: 16px 8px;
+    padding: 12px 6px;
   }
 
   #meeting {
     width: 100%;
-    padding: 16px 8px;
-    min-height: 10dvh;
+    padding: 12px 6px;
+    min-height: 7.5dvh;
   }
 
   .meeting-date-time {
-    font-size: 2em;
+    font-size: 1.5em;
   }
 
   .application-history-table th,
   .application-history-table td {
-    padding: 9px 7px;
-    font-size: 14px;
+    padding: 7px 5px;
+    font-size: 12px;
   }
 
   .application-report-form {
@@ -1336,20 +1443,20 @@ footer br + br {
 /*EDIT PROFILE*/
 
 #edit-profile {
+  box-sizing: border-box;
   background-color: #eed3ad;
-  margin-top: 10%;
-  padding: 30px 10px 30px 10px;
+  margin: 7% auto 6%;
+  padding: 22.5px;
   border: 1px solid rgba(6, 34, 48, 0.12);
-  border-radius: 5px;
+  border-radius: 40px;
   top: 0;
+  width: calc(22.5dvw + 46.5px);
+  min-height: calc(34.65dvw + 61.38px);
   width: 50dvw;
-  max-width: 95dvw;
   box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
   display: flex;
   flex-direction: column;
-  font-size: 15px;
-  margin-top: 10%;
-  margin-bottom: 5%;
+  font-size: 12px;
 }
 
 
@@ -1362,14 +1469,18 @@ footer br + br {
 }
 
 #edit-profile .avatar-label {
-  margin-left: 18.5dvw;
-  margin-bottom: 8px;
+  align-self: center;
+  width: 100%;
+  margin-left: 0;
+  margin-bottom: 6px;
   font-weight: 700;
   text-align: center;
 }
 
 #edit-profile .avatar-upload-group > .avatar {
-  margin: 0 0 12px;
+  width: 150px;
+  height: 150px;
+  margin: 0 0 22.5px;
 }
 
 #edit-profile #avatar {
@@ -1405,14 +1516,18 @@ footer br + br {
 }
 
 #edit-profile input:not([type="file"]) {
-  width: 35dvw;
-  height: 2.5dvw;
+  box-sizing: border-box;
+  width: 80%;
+  height: 1.875dvw;
+  min-height: 30px;
   border-radius: 15px;
   align-self: center;
-  margin-bottom: 20px;
+  margin-bottom: 15px;
   font-weight: light;
   border: 2px solid #062230;
   padding-left: 15px;
+  font: inherit;
+  font-size: 14px;
 }
 
 
@@ -1425,20 +1540,23 @@ footer br + br {
 
 #edit-profile label {
   align-self: flex-start;
-  margin-left: 15.5%;
+  width: 70%;
+  margin-left: 15%;
+  font-size: 14px;
 }
 
 .save-edit {
-  margin-top: 20px;
+  margin-top: 15px;
   border: 1px solid #093349;
   background-color: antiquewhite;
   border-radius: 5px;
   color: #093349;
-  width: 90px;
-  height: 40px;
+  width: 67.5px;
+  height: 30px;
   align-self: center;
   text-align: center;
-  margin-bottom: 25px;
+  margin-bottom: 18.75px;
+  transition: background-color 0.2s ease;
 }
 
 .save-edit:hover {
@@ -1448,24 +1566,38 @@ footer br + br {
 }
 
 .delete {
-  margin-top: 20px;
+  margin-top: 15px;
   border: 1px solid rgb(154, 31, 31);
   background-color:antiquewhite;
   border-radius: 5px;
   color: rgb(154, 31, 31);
-  width: 150px;
-  height: 40px;
-  margin-bottom: 8px;
+  width: 112.5px;
+  height: 30px;
+  margin-bottom: 6px;
   display: flex;
   justify-content: center;
-  align-items: center;  
+  align-items: center;
   text-align: center;
+  transition: background-color 0.2s ease;
 }
 
 .delete:hover {
   border: 1px solid rgb(154, 31, 31);
   background-color: rgb(154, 31, 31);
   color: #eec894;
+}
+
+@media (max-width: 800px) {
+  #edit-profile {
+    width: 75%;
+    max-width: calc(100% - 32px);
+    min-height: 0;
+    margin: 100px auto 50px;
+  }
+
+  #edit-profile input:not([type="file"]) {
+    height: 36px;
+  }
 }
 
 /*SCHEDULING MEETING*/
@@ -1752,5 +1884,282 @@ footer br + br {
 @media (max-width: 600px) {
   .sponsor-schedule {
     margin-top: 12vh;
+  }
+}
+
+@media (max-width: 800px) {
+  body:not(#profile) {
+    align-items: stretch;
+  }
+
+  .main-page {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .ceiling {
+    top: 0;
+    margin-top: 8px;
+    width: calc(100% - 20px);
+    min-height: 56px;
+    padding: 6px 10px;
+    border-radius: 18px;
+  }
+
+  .ceiling .webname {
+    margin-left: 2px;
+    font-size: clamp(0.9rem, 4vw, 1.2rem);
+  }
+
+  .left-ceiling {
+    gap: 12px;
+    margin-right: 2px;
+  }
+
+  .ceiling nav {
+    justify-content: flex-start;
+    flex-basis: 100%;
+  }
+
+  .front {
+    padding-top: 76px;
+  }
+
+  #images {
+    width: 100%;
+  }
+
+  #images img {
+    width: 100%;
+    height: clamp(180px, 45vw, 300px);
+  }
+
+  .imgover .overlay {
+    top: 12%;
+    width: calc(100% - 24px);
+    font-size: clamp(1.5rem, 5vw, 2.5rem);
+  }
+
+  #abt {
+    box-sizing: border-box;
+    width: min(92%, 760px);
+    margin: 32px auto;
+    padding: 20px clamp(16px, 5vw, 40px);
+  }
+
+  .img-quartet {
+    width: min(100% - 24px, 1300px);
+    margin: 48px auto;
+  }
+
+  .quartet-carousel {
+    width: calc(100% - 56px);
+  }
+
+  .quartet-arrow-left {
+    left: -40px;
+  }
+
+  .quartet-arrow-right {
+    right: -40px;
+  }
+
+  .quartet-arrow-left {
+    left: -40px;
+  }
+
+  .quartet-arrow-right {
+    right: -40px;
+  }
+
+  .sponsorship {
+    width: min(90%, 520px);
+    box-sizing: border-box;
+  }
+
+  .title-form {
+    margin: 16px 0 24px;
+    font-size: clamp(1.4rem, 5vw, 2rem);
+  }
+
+  .sponsor-form {
+    box-sizing: border-box;
+    width: min(92%, 760px);
+    max-width: none;
+    margin: 92px auto 24px;
+    padding: 16px 0 20px;
+  }
+
+  #sponsorship-form {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 20px 0 0;
+    padding: 0 clamp(16px, 5vw, 40px) 24px;
+    font-size: clamp(1rem, 3vw, 1.2rem);
+  }
+
+  #sponsorship-form input,
+  #representative input,
+  #sponsorship-form textarea,
+  #sponsorship-form select {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  #sponsorship-form textarea {
+    min-height: 120px;
+  }
+
+  #sponsorship-form select {
+    appearance: auto;
+  }
+
+  .rep-name {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  #representative {
+    min-width: 0;
+  }
+
+  .submit {
+    box-sizing: border-box;
+    width: min(80%, 240px);
+    min-height: 48px;
+    height: auto;
+    margin: 24px auto;
+    font-size: 1rem;
+  }
+
+  #edit-profile {
+    width: min(92%, 520px);
+    max-width: none;
+    margin: 92px auto 32px;
+    padding: 20px clamp(16px, 5vw, 28px);
+  }
+
+  #edit-profile input:not([type="file"]) {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  #edit-profile label {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .schedule {
+    box-sizing: border-box;
+    width: min(92%, 760px);
+    margin: 92px auto 32px;
+    padding: 20px 16px;
+  }
+
+  .calendar {
+    width: 100%;
+    height: auto;
+    min-height: 280px;
+    aspect-ratio: 1.35;
+  }
+
+  .selection-row {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .time,
+  .location-input {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sponsor-schedule {
+    box-sizing: border-box;
+    width: calc(100% - 24px);
+    margin: 92px auto 24px;
+    padding-bottom: 24px;
+  }
+
+  .sponsor-availability-calendar,
+  .sponsor-availability-times {
+    padding: clamp(12px, 4vw, 20px);
+  }
+
+  .sponsor-calendar-day {
+    min-height: 36px;
+    padding: 2px;
+  }
+
+  .application-history-dialog-content {
+    padding: 52px 16px 16px;
+  }
+}
+
+@media (min-width: 801px) {
+  .quartet-arrow-left {
+    left: -48px;
+  }
+
+  .quartet-arrow-right {
+    right: -48px;
+  }
+}
+
+@media (max-width: 480px) {
+  .align {
+    box-sizing: border-box;
+    padding: 0 12px;
+    gap: 12px;
+  }
+
+  #profile,
+  .history-meeting-group {
+    width: 100%;
+    margin-right: 0;
+    margin-left: 0;
+  }
+
+  #profile {
+    padding: 20px 16px;
+  }
+
+  #profile .avatar,
+  #edit-profile .avatar-upload-group > .avatar {
+    width: min(38vw, 150px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  .rep-name {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .quartet-carousel {
+    width: 100%;
+  }
+
+  .quartet-arrow-left {
+    left: 4px;
+  }
+
+  .quartet-arrow-right {
+    right: 4px;
+  }
+
+  .application-history-dialog {
+    width: calc(100% - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+
+  .application-history-table th,
+  .application-history-table td {
+    font-size: 11px;
   }
 }
