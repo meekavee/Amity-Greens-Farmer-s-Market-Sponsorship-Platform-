@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
   <hashTree>
-    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="build-web-test-plan">
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="FMSP - Controlled Stress Test">
+      <stringProp name="TestPlan.comments">Run one stage at a time against the fixed 100,000-application dataset. Start at 10 VUs with a 60-second ramp and 180-second hold. Increase concurrency manually only after reviewing the preceding stage and stop conditions. Target is loopback only. Each run writes a new timestamped JTL file.</stringProp>
       <boolProp name="TestPlan.serialize_threadgroups">true</boolProp>
       <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
         <collectionProp name="Arguments.arguments"/>
@@ -14,7 +15,7 @@
         <longProp name="ThreadGroup.duration">5</longProp>
         <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
         <boolProp name="ThreadGroup.scheduler">true</boolProp>
-        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
         <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
           <stringProp name="LoopController.loops">1</stringProp>
           <boolProp name="LoopController.continue_forever">false</boolProp>
@@ -90,16 +91,15 @@ log.info(&apos;FMSP AUTH: Global token property saved successfully&apos;)</strin
         </HeaderManager>
         <hashTree/>
       </hashTree>
-      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="FMSP - API Load Test">
-        <stringProp name="TestPlan.comments">Virtual Users Running Scenario 1. 
-Make test last 1 minute (see Scheduler)</stringProp>
-        <intProp name="ThreadGroup.num_threads">3</intProp>
-        <intProp name="ThreadGroup.ramp_time">10</intProp>
-        <longProp name="ThreadGroup.duration">30</longProp>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="FMSP - API Stress Test">
+        <stringProp name="TestPlan.comments">One stage per run. Default stage: 10 VUs, 60-second ramp-up, 180-second hold. After reviewing results and system health, increase ThreadGroup.num_threads to 25, 50, then 100; only attempt 200 if explicitly approved after the 100-VU stage.</stringProp>
+        <intProp name="ThreadGroup.num_threads">10</intProp>
+        <intProp name="ThreadGroup.ramp_time">60</intProp>
+        <longProp name="ThreadGroup.duration">180</longProp>
         <longProp name="ThreadGroup.delay">0</longProp>
         <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
         <boolProp name="ThreadGroup.scheduler">true</boolProp>
-        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
         <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
           <intProp name="LoopController.loops">-1</intProp>
           <boolProp name="LoopController.continue_forever">false</boolProp>
@@ -108,7 +108,7 @@ Make test last 1 minute (see Scheduler)</stringProp>
       <hashTree>
         <ConfigTestElement guiclass="HttpDefaultsGui" testclass="ConfigTestElement" testname="HTTP Request Defaults">
           <stringProp name="TestPlan.comments">Notice Timeouts:
-Read to 30s
+Response to 10s
 Connect to 5s</stringProp>
           <intProp name="HTTPSampler.connect_timeout">5000</intProp>
           <intProp name="HTTPSampler.response_timeout">10000</intProp>
@@ -295,7 +295,7 @@ if (count != &apos;100000&apos;) {
             <connectTime>true</connectTime>
           </value>
         </objProp>
-        <stringProp name="filename">E:\PRACTICES CODES\AMITY GREENS\Amity-Greens-Farmer-s-Market-Sponsorship-Platform-\FMSP_Jmeter\test-results\FMSP_lv4_run3.jtll</stringProp>
+        <stringProp name="filename">E:\PRACTICES CODES\AMITY GREENS\Amity-Greens-Farmer-s-Market-Sponsorship-Platform-\FMSP_Jmeter\test-results\FMSP_stress_100k_10vu.jtl</stringProp>
       </ResultCollector>
       <hashTree/>
       <ResultCollector guiclass="SummaryReport" testclass="ResultCollector" testname="Summary Report">

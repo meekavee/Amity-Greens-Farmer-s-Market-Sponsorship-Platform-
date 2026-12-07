@@ -1,0 +1,10 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1796133941576,68,Setup Health Check,200,OK,FMSP - Authentication Setup 1-1,text,true,,1034,159,1,1,http://127.0.0.1:3000/api/health,62,0,46
+1796133941650,400,Login Request,200,OK,FMSP - Authentication Setup 1-1,text,true,,1335,275,1,1,http://127.0.0.1:3000/api/auth/login,400,0,0
+1796133944169,13,Applications API Request,Non HTTP response code: java.net.SocketException,Non HTTP response message: Socket closed,FMSP - API Stress Test 2-1,text,false,"Test failed: code expected to equal /
+
+****** received  : [[[Non HTTP response code: java.net.SocketException]]]
+
+****** comparison: [[[200                                             ]]]
+
+/",2701,0,1,1,http://127.0.0.1:3000/api/applications?page=1&pageSize=1,0,0,2
