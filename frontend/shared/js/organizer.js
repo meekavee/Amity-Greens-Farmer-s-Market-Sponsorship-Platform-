@@ -850,6 +850,7 @@
     const categoryFilter = document.getElementById("application-category");
     const dateFilter = document.getElementById("application-date");
     const pageStatus = document.getElementById("application-page-status");
+    const pageNumbers = document.getElementById("application-page-numbers");
     const previousButton = document.getElementById("application-previous");
     const nextButton = document.getElementById("application-next");
     const requestedStatus = new URLSearchParams(window.location.search).get("status");
@@ -860,8 +861,53 @@
     let totalPages = 1;
     let searchTimeout;
 
+    const renderPageNumbers = () => {
+      if (!pageNumbers) return;
+
+      pageNumbers.replaceChildren();
+      const startPage = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
+      const endPage = Math.min(totalPages, startPage + 4);
+      const visiblePages = [];
+
+      if (startPage > 1) {
+        visiblePages.push(1);
+        if (startPage > 2) visiblePages.push(null);
+      }
+      for (let page = startPage; page <= endPage; page += 1) {
+        visiblePages.push(page);
+      }
+      if (endPage < totalPages) {
+        if (endPage < totalPages - 1) visiblePages.push(null);
+        visiblePages.push(totalPages);
+      }
+
+      visiblePages.forEach((page) => {
+        if (page === null) {
+          const ellipsis = document.createElement("span");
+          ellipsis.textContent = "…";
+          ellipsis.setAttribute("aria-hidden", "true");
+          pageNumbers.append(ellipsis);
+          return;
+        }
+
+        const pageButton = document.createElement("button");
+        pageButton.type = "button";
+        pageButton.className = "application-page-number";
+        pageButton.textContent = String(page);
+        pageButton.setAttribute("aria-label", `Go to page ${page}`);
+        if (page === currentPage) {
+          pageButton.setAttribute("aria-current", "page");
+        }
+        pageButton.addEventListener("click", () => {
+          currentPage = page;
+          loadApplications().catch((error) => alert(error.message));
+        });
+        pageNumbers.append(pageButton);
+      });
+    };
+
     const loadApplications = async () => {
-      const parameters = new URLSearchParams({ page: String(currentPage), pageSize: "10" });
+      const parameters = new URLSearchParams({ page: String(currentPage), pageSize: "7" });
       const search = searchInput?.value.trim();
 
       if (search) parameters.set("search", search);
@@ -931,6 +977,7 @@
       const count = document.querySelector(".app-count");
       if (count) count.textContent = pagination.totalItems;
       if (pageStatus) pageStatus.textContent = `Page ${currentPage} of ${totalPages}`;
+      renderPageNumbers();
       if (previousButton) previousButton.disabled = currentPage <= 1;
       if (nextButton) nextButton.disabled = currentPage >= totalPages;
     };

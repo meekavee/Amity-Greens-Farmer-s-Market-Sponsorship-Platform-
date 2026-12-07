@@ -19,7 +19,7 @@ body{
   position: fixed;
   transform: translateY(-50%);
   width: 15.75dvw;
-  height:99dvh;
+  height:100dvh;
   background-color: #093349;
   color: #bf8d50;
   display: flex;
@@ -271,6 +271,10 @@ body{
   box-shadow: 0 0 5px 0 #093349;
   margin-top: 9%;
   color:#062332;
+}
+
+.bg > .search {
+  margin-bottom: calc(5% + 20px);
 }
 
 .selected-tab{
@@ -936,11 +940,31 @@ table .date {
 
 .application-pagination {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 10px;
   padding: 12px 10px;
   color: #062332;
+}
+
+.application-page-numbers {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.application-pagination .application-page-numbers button {
+  min-width: 36px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 10px;
+}
+
+.application-pagination .application-page-numbers button[aria-current="page"] {
+  background-color: #0a3d4d;
+  color: white;
+  font-weight: 700;
 }
 
 .application-pagination button {

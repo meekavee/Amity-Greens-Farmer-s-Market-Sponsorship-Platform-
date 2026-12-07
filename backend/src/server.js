@@ -347,14 +347,18 @@ const sendVerificationEmail = async (email, token, purpose = "email_verification
 
   const isPasswordReset = purpose === "password_reset";
   const subject = isPasswordReset
-    ? "AMITY Greens – Password Reset Code"
-    : "AMITY Greens – Email Verification Code";
+    ? "Amity Greens – Password Reset Code"
+    : "Amity Greens – Email Verification Code";
+  const heading = isPasswordReset
+    ? "Reset your password"
+    : "Please verify your email address";
   const intro = isPasswordReset
-    ? "To reset your AMITY Greens account password, use the code below:"
+    ? "Use this code to reset your Amity Greens account password:"
     : "To verify your email address and secure your account, please use the verification code below:";
   const completion = isPasswordReset
-    ? "Enter this code on the AMITY Greens website to reset your password."
-    : "Enter this code on the AMITY Greens website to complete your email verification.";
+    ? "Enter this code on the Amity Greens website to reset your password."
+    : "Enter this code on the Amity Greens website to complete your email verification.";
+  const codeLabel = isPasswordReset ? "Password Reset Code" : "Verification Code";
 
   const brevoResponse = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
@@ -371,37 +375,57 @@ const sendVerificationEmail = async (email, token, purpose = "email_verification
       to: [{ email }],
       subject,
       textContent: [
-        "Welcome to AMITY Greens!",
+        "Amity Greens",
         "",
-        isPasswordReset
-          ? "We received a request to reset your password."
-          : "Thank you for joining AMITY Greens!",
+        heading,
         "",
         intro,
         "",
-        `Your ${isPasswordReset ? "Password Reset" : "Verification"} Code: ${token}`,
+        `Your Amity Greens ${codeLabel}: ${token}`,
         "",
         completion,
-        "This code expires in 30 minutes.",
+        "This code is valid for 30 minutes and can only be used once.",
         "",
-        "Please do not share this code with anyone.",
+        "Please don't share this code with anyone. Amity Greens will never ask for it over the phone or via email.",
         "",
-        "Thank you for being part of AMITY Greens!",
+        "Thanks,",
         "",
-        "AMITY Greens Team"
+        "The Amity Greens Team"
       ].join("\n"),
       htmlContent: `
-        <main style="font-family: Arial, sans-serif; color: #26352b; line-height: 1.6; max-width: 600px; margin: 0 auto;">
-          <h2 style="color: #2f6b3b;">Welcome to AMITY Greens! 🌿</h2>
-          <p>${isPasswordReset ? "We received a request to reset your password." : "Thank you for joining AMITY Greens!"}</p>
-          <p>${intro}</p>
-          <p style="font-size: 18px; font-weight: bold;">Your ${isPasswordReset ? "Password Reset" : "Verification"} Code: <span style="color: #2f6b3b; letter-spacing: 3px;">${token}</span></p>
-          <p>${completion}</p>
-          <p>This code expires in 30 minutes.</p>
-          <p>Please do not share this code with anyone.</p>
-          <p>Thank you for being part of AMITY Greens!</p>
-          <p><strong>AMITY Greens Team</strong></p>
-        </main>
+        <html lang="en">
+          <body style="margin: 0; padding: 24px 12px; background-color: #f6f8f6; font-family: Arial, Helvetica, sans-serif; color: #24292f;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
+              <tr>
+                <td align="center">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; border-collapse: collapse;">
+                    <tr>
+                      <td align="center" style="padding: 8px 0 20px; color: #2f6b3b; font-size: 20px; font-weight: 700;">
+                        <span aria-hidden="true">🌿</span> Amity Greens
+                      </td>
+                    </tr>
+                    <tr>
+                      <td align="center" style="padding: 0 12px 20px; font-size: 26px; line-height: 1.3; font-weight: 400;">
+                        ${heading}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 20px; border: 1px solid #d8ded9; border-radius: 8px; background-color: #ffffff; font-size: 16px; line-height: 1.5;">
+                        <p style="margin: 0 0 16px;">${intro}</p>
+                        <p style="margin: 0 0 20px; color: #57645a;">Your Amity Greens ${codeLabel}:</p>
+                        <p style="margin: 0 0 20px; text-align: center; color: #24292f; font-size: 30px; letter-spacing: 6px; font-weight: 500;">${token}</p>
+                        <p style="margin: 0 0 16px;">${completion}</p>
+                        <p style="margin: 0 0 16px;">This code is valid for 30 minutes and can only be used once.</p>
+                        <p style="margin: 0 0 16px;"><strong>Please don't share this code with anyone.</strong> Amity Greens will never ask for it over the phone or via email.</p>
+                        <p style="margin: 0;">Thanks,<br>The Amity Greens Team</p>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </body>
+        </html>
       `
     }),
     signal: AbortSignal.timeout(15000)
