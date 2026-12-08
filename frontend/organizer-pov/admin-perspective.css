@@ -5,42 +5,63 @@ html {
 
 
 body{
-  background-color: #bf8d50;
+  background-color: antiquewhite;
   z-index: -1;
   overflow-x: hidden;
   appearance: none;
 }
 
 .drawer {
-  top: 0;
+  top: 50%;
   left: 0;
   z-index: 10;
-  border-radius: 0 7px 0 0 ;
+  border-radius: 0 40px 40px 0;
   position: fixed;
+  transform: translateY(-50%);
   width: 15.75dvw;
-  height:100dvw;
+  height:100dvh;
   background-color: #093349;
   color: #bf8d50;
-  box-shadow: 2px 2px 2px 4px #062332;
   display: flex;
   flex-direction: column;
 }
 
 .ceiling {
-  position: fixed;
-  border-radius: 7px 0 0 0;
+  margin: 3dvh;
+  position: absolute;
   z-index: 999;
   top: 0;
   right: 0;
-  width: 83.5dvw;
-  background-color: #093349;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px clamp(4px, 0.7vw, 10px);
+  width: 82dvw;
+  height: 9dvh;
+  min-height: 9dvh;
+  padding: 4px clamp(8px, 1.5vw, 24px);
+    background-color: #093349;
+  backdrop-filter: blur(4px);
   color: #bf8d50;
-  border-bottom: 2px solid #bf8d50;
-  box-shadow: -2px 0 3px #062332cc;
+  border-radius: 30px;
+  box-shadow: 0 6px 10px -6px #062230;
+  transition: background-color 0.2s ease;
 }
+
 
 .webname{
   margin-left: 3%;
+}
+
+.ceiling .webname {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 0 0 10px;
+  font-size: clamp(0.8rem, 2.2vw, 1.4rem);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 
 .bg {
@@ -54,7 +75,6 @@ body{
   height: 100dvh;
   background-color: antiquewhite;
   color: #bf8d50;
-  box-shadow: -2px 0 2px 3px #062332cc;
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -74,11 +94,15 @@ body{
 
 .organizer-profile-page {
   box-sizing: border-box;
-  padding: 120px 24px 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+  padding: 120px 30px 32px;
+  margin: 3dvh auto;
 }
 
 .organizer-profile-card {
-  width: min(620px, 90%);
+  width: min(100%, 620px);
   margin: 0 auto;
   padding: 28px;
   box-sizing: border-box;
@@ -120,15 +144,10 @@ body{
   text-align: center;
 }
 
-.organizer-settings-page {
-  box-sizing: border-box;
-  padding: 120px 24px 32px;
-}
-
 .organizer-settings-card {
-  width: min(720px, 90%);
-  margin: 10dvh auto;
-  padding: 28px;
+  width: min(80%, 720px);
+  margin: 0 auto;
+  padding: 20px;
   box-sizing: border-box;
   color: #093349;
   background: #eec894;
@@ -171,6 +190,12 @@ body{
   font-size: 0.9rem;
 }
 
+@media (max-width: 900px) {
+  .organizer-profile-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .drawer p {
   text-align: center;
   font-weight: bold;
@@ -185,6 +210,11 @@ body{
   font-weight: bold;
 }
 
+.profile-edit:hover {
+  color: #ede2cdcc;
+  cursor: pointer;
+}
+
 .drawer-select {
   left: 10%;
   font-weight: lighter;
@@ -192,15 +222,36 @@ body{
 }
 
 .drawer-select h3{
+  position: relative;
   margin-top: -8%;
   height: 45px;
   padding: 15px 0 0 20px;
-  transition: transform 0.80s ease;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.drawer-select h3::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(100% - 21.9px);
+  width: 45px;
+  height: 45px;
+  background: url("../assets/branding/drawer-hover-watermelon.svg") center / contain no-repeat;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 98.3% 100%, 0 1.7%);
+  filter: drop-shadow(2px 3px 2px #062332aa);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%) rotate(45deg) scale(0.7);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.drawer-select h3:hover::after {
+  opacity: 1;
+  transform: translateY(-50%) rotate(45deg) scale(1.1);
 }
 
 .drawer-select h3:hover{
   background-color: #062332;
-  box-shadow: 2px 2px 2px 4px #062332;
   transform: scale(1.0);
   
 }
@@ -220,6 +271,10 @@ body{
   box-shadow: 0 0 5px 0 #093349;
   margin-top: 9%;
   color:#062332;
+}
+
+.bg > .search {
+  margin-bottom: calc(5% + 20px);
 }
 
 .selected-tab{
@@ -341,6 +396,7 @@ body{
   box-sizing: border-box;
 }
 
+
 .dashboard-report-heading {
   display: flex;
   align-items: center;
@@ -364,6 +420,9 @@ body{
   cursor: pointer;
 }
 
+.dashboard-report-heading button:hover {
+  background: #062332;
+}
 .dashboard-report-heading button:disabled {
   cursor: wait;
   opacity: 0.65;
@@ -459,7 +518,7 @@ body{
 }
 
 .activity-history {
-  margin: 0;
+  margin: 5% 0 0;
   border: 1px solid rgba(6, 34, 48, 0.12);
   background-color: #eed3ad;
   box-shadow: 0 2px 6px #062230, 0 12px 24px rgba(0,0,0,0.08);
@@ -881,11 +940,31 @@ table .date {
 
 .application-pagination {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 10px;
   padding: 12px 10px;
   color: #062332;
+}
+
+.application-page-numbers {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.application-pagination .application-page-numbers button {
+  min-width: 36px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 10px;
+}
+
+.application-pagination .application-page-numbers button[aria-current="page"] {
+  background-color: #0a3d4d;
+  color: white;
+  font-weight: 700;
 }
 
 .application-pagination button {

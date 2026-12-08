@@ -7,10 +7,12 @@ const crypto = require("crypto");
 const ExcelJS = require("exceljs");
 const express = require("express");
 const helmet = require("helmet");
+const net = require("node:net");
 const { rateLimit } = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
 const mysql = require("mysql2/promise");
 const { google } = require("googleapis");
+const { performance } = require("node:perf_hooks");
 const createSingleFlightTask = require("./application-archive-maintenance");
 
 const app = express();
@@ -19,8 +21,12 @@ const jwtSecret = process.env.JWT_SECRET;
 const localLoadTestMode = process.env.NODE_ENV === "loadtest";
 const allowLocalLoadTestRateLimit = process.env.ALLOW_LOCAL_LOAD_TEST_RATE_LIMIT === "true";
 const configuredLoadTestApiLimit = Number(process.env.LOCAL_LOAD_TEST_API_LIMIT);
+const hasConfiguredLoadTestAuthLimit = process.env.LOCAL_LOAD_TEST_AUTH_LIMIT !== undefined;
+const configuredLoadTestAuthLimit = Number(process.env.LOCAL_LOAD_TEST_AUTH_LIMIT);
 const databaseHost = process.env.DB_HOST || "127.0.0.1";
 const isLocalLoadTestDatabase = /^amity_greens_loadtest_[a-z0-9_]+$/.test(process.env.DB_NAME || "");
+const performanceInstrumentationEnabled = process.env.PERFORMANCE_INSTRUMENTATION === "true"
+  && ["development", "loadtest"].includes(process.env.NODE_ENV);
 
 if (allowLocalLoadTestRateLimit && !localLoadTestMode) {
   throw new Error("The load-test API rate-limit override requires NODE_ENV=loadtest.");
@@ -35,7 +41,27 @@ if (allowLocalLoadTestRateLimit
   && (!Number.isSafeInteger(configuredLoadTestApiLimit) || configuredLoadTestApiLimit <= 300)) {
   throw new Error("LOCAL_LOAD_TEST_API_LIMIT must be an integer greater than 300.");
 }
+if (localLoadTestMode && allowLocalLoadTestRateLimit && hasConfiguredLoadTestAuthLimit
+  && (!Number.isSafeInteger(configuredLoadTestAuthLimit) || configuredLoadTestAuthLimit < 1)) {
+  throw new Error("LOCAL_LOAD_TEST_AUTH_LIMIT must be a positive integer.");
+}
 const apiRequestLimit = allowLocalLoadTestRateLimit ? configuredLoadTestApiLimit : 300;
+const isLoopbackAddress = (address) => {
+  const normalizedAddress = typeof address === "string"
+    ? address.toLowerCase().replace(/^::ffff:/, "")
+    : "";
+  return normalizedAddress === "::1"
+    || (net.isIP(normalizedAddress) === 4 && normalizedAddress.startsWith("127."));
+};
+const getAuthenticationRequestLimit = (request) => {
+  if (localLoadTestMode
+    && allowLocalLoadTestRateLimit
+    && hasConfiguredLoadTestAuthLimit
+    && isLoopbackAddress(request.socket.remoteAddress)) {
+    return configuredLoadTestAuthLimit;
+  }
+  return 20;
+};
 
 if (!jwtSecret) {
   throw new Error("JWT_SECRET must be set in the backend .env file.");
@@ -51,6 +77,89 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   queueLimit: 0
 });
+
+const logPerformanceEvent = (event, fields = {}) => {
+  if (!performanceInstrumentationEnabled) return;
+
+  console.log(JSON.stringify({
+    type: "backend_performance",
+    event,
+    timestamp: new Date().toISOString(),
+    ...fields
+  }));
+};
+
+const getSafeErrorFields = (error) => {
+  const errorName = error && typeof error.name === "string" && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(error.name)
+    ? error.name
+    : "Error";
+  const errorCode = error && typeof error.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code)
+    ? error.code
+    : undefined;
+
+  return { errorName, ...(errorCode ? { errorCode } : {}) };
+};
+
+const executeMeasuredQuery = async ({
+  endpoint,
+  jobId,
+  queryName,
+  requestId,
+  query,
+  parameters = []
+}) => {
+  if (!performanceInstrumentationEnabled || (!requestId && !jobId)) {
+    return pool.execute(query, parameters);
+  }
+
+  const context = {
+    ...(endpoint ? { endpoint } : {}),
+    ...(jobId ? { jobId } : {}),
+    queryName,
+    ...(requestId ? { requestId } : {})
+  };
+  const acquisitionStartedAt = performance.now();
+  let connection;
+
+  try {
+    connection = await pool.getConnection();
+  } catch (error) {
+    logPerformanceEvent("db.connection_acquire.complete", {
+      ...context,
+      durationMs: Number((performance.now() - acquisitionStartedAt).toFixed(2)),
+      outcome: "error",
+      ...getSafeErrorFields(error)
+    });
+    throw error;
+  }
+
+  logPerformanceEvent("db.connection_acquire.complete", {
+    ...context,
+    durationMs: Number((performance.now() - acquisitionStartedAt).toFixed(2)),
+    outcome: "success"
+  });
+
+  const queryStartedAt = performance.now();
+  try {
+    const result = await connection.execute(query, parameters);
+    logPerformanceEvent("db.query.complete", {
+      ...context,
+      durationMs: Number((performance.now() - queryStartedAt).toFixed(2)),
+      outcome: "success"
+    });
+    return result;
+  } catch (error) {
+    logPerformanceEvent("db.query.complete", {
+      ...context,
+      durationMs: Number((performance.now() - queryStartedAt).toFixed(2)),
+      outcome: "error",
+      ...getSafeErrorFields(error)
+    });
+    throw error;
+  } finally {
+    connection.release();
+  }
+};
 
 const organizerEmail = "amitygreens.org@gmail.com";
 const googleCalendarScopes = ["https://www.googleapis.com/auth/calendar"];
@@ -239,6 +348,52 @@ app.use(cors({
     return callback(new Error("Origin is not allowed by CORS."));
   }
 }));
+if (performanceInstrumentationEnabled) {
+  app.use((request, response, next) => {
+    if (request.method !== "GET") return next();
+
+    const endpoint = request.path === "/api/applications"
+      ? "applications"
+      : request.path === "/api/dashboard/report"
+        ? "dashboard_report"
+        : null;
+    if (!endpoint) return next();
+
+    const requestId = crypto.randomUUID();
+    const startedAt = performance.now();
+    let responseFinished = false;
+    request.performanceContext = { endpoint, requestId };
+
+    logPerformanceEvent("request.start", { endpoint, requestId });
+    response.once("finish", () => {
+      responseFinished = true;
+      logPerformanceEvent("request.complete", {
+        endpoint,
+        requestId,
+        durationMs: Number((performance.now() - startedAt).toFixed(2)),
+        statusCode: response.statusCode,
+        outcome: response.statusCode >= 500
+          ? "http_error"
+          : response.statusCode >= 400
+            ? "http_rejection"
+            : "success"
+      });
+    });
+    response.once("close", () => {
+      if (responseFinished) return;
+      responseFinished = true;
+      logPerformanceEvent("request.client_closed", {
+        endpoint,
+        requestId,
+        durationMs: Number((performance.now() - startedAt).toFixed(2)),
+        statusCode: response.statusCode,
+        outcome: "client_disconnected_before_response"
+      });
+    });
+
+    return next();
+  });
+}
 app.use("/api", rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: apiRequestLimit,
@@ -250,7 +405,7 @@ app.use("/api", rateLimit({
 }));
 app.use("/api/auth", rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: getAuthenticationRequestLimit,
   standardHeaders: false,
   legacyHeaders: false,
   handler: (_request, response) => response.status(429).json({
@@ -1125,12 +1280,18 @@ app.post("/api/applications", requireAuth, requireRole("sponsor"), async (reques
   }
 });
 
-const getDashboardReport = async () => {
-  const [currentMonthRows] = await pool.execute(
-    "SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m') AS month"
-  );
-  const [monthlyRows] = await pool.execute(
-    `SELECT DATE_FORMAT(submitted_at, '%Y-%m') AS month,
+const getDashboardReport = async (requestId = null) => {
+  const [currentMonthRows] = await executeMeasuredQuery({
+    endpoint: "dashboard_report",
+    queryName: "dashboard.current_month",
+    requestId,
+    query: "SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m') AS month"
+  });
+  const [monthlyRows] = await executeMeasuredQuery({
+    endpoint: "dashboard_report",
+    queryName: "dashboard.monthly_totals",
+    requestId,
+    query: `SELECT DATE_FORMAT(submitted_at, '%Y-%m') AS month,
             COUNT(*) AS submitted,
             SUM(status = 'approved') AS approved,
             SUM(status = 'rejected') AS rejected,
@@ -1139,15 +1300,18 @@ const getDashboardReport = async () => {
      WHERE submitted_at >= DATE_FORMAT(DATE_SUB(CURRENT_DATE, INTERVAL 11 MONTH), '%Y-%m-01')
      GROUP BY DATE_FORMAT(submitted_at, '%Y-%m')
      ORDER BY month`
-  );
-  const [historyRows] = await pool.execute(
-    `SELECT company_name, representative_name, category, status, proposed_amount,
+  });
+  const [historyRows] = await executeMeasuredQuery({
+    endpoint: "dashboard_report",
+    queryName: "dashboard.recent_history",
+    requestId,
+    query: `SELECT company_name, representative_name, category, status, proposed_amount,
             DATE_FORMAT(archived_at, '%Y-%m-%d') AS archived_date, archive_reason,
             DATE_FORMAT(submitted_at, '%Y-%m-%d') AS submitted_date
      FROM sponsorship_applications
      ORDER BY submitted_at DESC, id DESC
      LIMIT 10`
-  );
+  });
 
   const monthlyByKey = new Map(monthlyRows.map((row) => [row.month, row]));
   const [currentYear, currentMonthNumber] = currentMonthRows[0].month.split("-").map(Number);
@@ -1183,7 +1347,7 @@ const getDashboardReport = async () => {
 
 app.get("/api/dashboard/report", requireAuth, requireRole("organizer"), async (request, response, next) => {
   try {
-    const { months, history } = await getDashboardReport();
+    const { months, history } = await getDashboardReport(request.performanceContext?.requestId);
     return response.json({ months, history });
   } catch (error) {
     return next(error);
@@ -1250,8 +1414,17 @@ app.get("/api/dashboard/report.xlsx", requireAuth, requireRole("organizer"), asy
 });
 
 const archiveExpiredApplications = async () => {
-  await pool.execute(
-    `UPDATE sponsorship_applications AS applications
+  const jobId = performanceInstrumentationEnabled ? crypto.randomUUID() : null;
+  const startedAt = performanceInstrumentationEnabled ? performance.now() : null;
+  if (jobId) {
+    logPerformanceEvent("archive.start", { jobId });
+  }
+
+  try {
+    await executeMeasuredQuery({
+      jobId,
+      queryName: "archive.expired_applications",
+      query: `UPDATE sponsorship_applications AS applications
      SET archived_at = CURRENT_TIMESTAMP,
          archive_reason = CASE
            WHEN applications.status = 'pending' THEN 'pending_timeout'
@@ -1273,7 +1446,25 @@ const archiveExpiredApplications = async () => {
              applications.updated_at
            ) <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
        )`
-  );
+    });
+    if (jobId) {
+      logPerformanceEvent("archive.complete", {
+        jobId,
+        durationMs: Number((performance.now() - startedAt).toFixed(2)),
+        outcome: "success"
+      });
+    }
+  } catch (error) {
+    if (jobId) {
+      logPerformanceEvent("archive.complete", {
+        jobId,
+        durationMs: Number((performance.now() - startedAt).toFixed(2)),
+        outcome: "error",
+        ...getSafeErrorFields(error)
+      });
+    }
+    throw error;
+  }
 };
 
 const runApplicationArchiveMaintenance = createSingleFlightTask(archiveExpiredApplications);
@@ -1314,9 +1505,7 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     const values = [];
     const conditions = [];
 
-    const fromClause = ` FROM sponsorship_applications a
-      INNER JOIN users u ON u.id = a.sponsor_id
-      LEFT JOIN sponsor_profiles p ON p.user_id = a.sponsor_id`;
+    const fromClause = " FROM sponsorship_applications a";
     const selectClause = `SELECT a.id, a.sponsor_id, a.category, a.details, a.proposed_amount,
       a.budget_reference, a.budget_outline_mime_type,
       a.budget_outline_data IS NOT NULL AS has_budget_outline,
@@ -1324,9 +1513,9 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
       (SELECT MAX(h.changed_at) FROM application_status_history h
        WHERE h.application_id = a.id AND h.new_status = 'approved') AS accepted_at,
       a.archived_at, a.archive_reason,
-      COALESCE(a.contact_email, u.email) AS sponsor_email,
-      COALESCE(a.company_name, p.company_name) AS company_name,
-      COALESCE(a.representative_name, p.representative_name) AS representative_name
+      a.contact_email AS sponsor_email,
+      a.company_name AS company_name,
+      a.representative_name AS representative_name
       ${fromClause}`;
 
     if (request.user.role === "sponsor") {
@@ -1351,9 +1540,9 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     }
 
     if (search) {
-      conditions.push(`(COALESCE(a.company_name, p.company_name) LIKE ?
-        OR COALESCE(a.representative_name, p.representative_name) LIKE ?
-        OR COALESCE(a.contact_email, u.email) LIKE ?)`);
+      conditions.push(`(a.company_name LIKE ?
+        OR a.representative_name LIKE ?
+        OR a.contact_email LIKE ?)`);
       values.push(`%${search}%`, `%${search}%`, `%${search}%`);
     }
 
@@ -1363,18 +1552,24 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     }
 
     const whereClause = conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
-    const [countRows] = await pool.execute(
-      `SELECT COUNT(*) AS total${fromClause}${whereClause}`,
-      values
-    );
+    const [countRows] = await executeMeasuredQuery({
+      endpoint: "applications",
+      queryName: "applications.count",
+      requestId: request.performanceContext?.requestId,
+      query: `SELECT COUNT(*) AS total${fromClause}${whereClause}`,
+      parameters: values
+    });
     const totalItems = Number(countRows[0].total);
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
     const currentPage = Math.min(page, totalPages);
 
-    const [applications] = await pool.execute(
-      `${selectClause}${whereClause} ORDER BY a.submitted_at DESC LIMIT ? OFFSET ?`,
-      [...values, pageSize, (currentPage - 1) * pageSize]
-    );
+    const [applications] = await executeMeasuredQuery({
+      endpoint: "applications",
+      queryName: "applications.page",
+      requestId: request.performanceContext?.requestId,
+      query: `${selectClause}${whereClause} ORDER BY a.submitted_at DESC LIMIT ? OFFSET ?`,
+      parameters: [...values, pageSize, (currentPage - 1) * pageSize]
+    });
 
     return response.json({
       applications,
@@ -3010,7 +3205,14 @@ app.put("/api/calendar/events/:id", requireAuth, requireRole("organizer"), async
 
 // Centralized API error response and server startup.
 app.use((error, request, response, next) => {
-  console.error(error);
+  if (request.performanceContext) {
+    logPerformanceEvent("request.error", {
+      ...request.performanceContext,
+      ...getSafeErrorFields(error)
+    });
+  } else {
+    console.error(error);
+  }
   if (response.headersSent) {
     return next(error);
   }
@@ -3031,7 +3233,11 @@ const onServerStart = () => {
     console.error("Could not delete expired unverified accounts.", error);
   });
   runApplicationArchiveMaintenance().catch((error) => {
-    console.error("Could not archive expired sponsorship applications.", error);
+    if (performanceInstrumentationEnabled) {
+      logPerformanceEvent("archive.error", getSafeErrorFields(error));
+    } else {
+      console.error("Could not archive expired sponsorship applications.", error);
+    }
   }).finally(scheduleApplicationArchiveMaintenance);
 };
 
@@ -3059,7 +3265,11 @@ const scheduleApplicationArchiveMaintenance = () => {
   const timer = setTimeout(() => {
     runApplicationArchiveMaintenance()
       .catch((error) => {
-        console.error("Could not archive expired sponsorship applications.", error);
+        if (performanceInstrumentationEnabled) {
+          logPerformanceEvent("archive.error", getSafeErrorFields(error));
+        } else {
+          console.error("Could not archive expired sponsorship applications.", error);
+        }
       })
       .finally(scheduleApplicationArchiveMaintenance);
   }, applicationArchiveFreshnessIntervalMs);

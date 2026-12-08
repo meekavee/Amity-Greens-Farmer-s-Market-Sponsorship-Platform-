@@ -48,13 +48,37 @@ $env:PORT = "3001"
 $env:NODE_ENV = "loadtest"
 $env:ALLOW_LOCAL_LOAD_TEST_RATE_LIMIT = "true"
 $env:LOCAL_LOAD_TEST_API_LIMIT = "10000"
+$env:LOCAL_LOAD_TEST_AUTH_LIMIT = "100"
 npm --prefix backend start
 ```
 
 Load-test mode binds the server to `127.0.0.1`. The normal API limit remains
 300 requests per IP per 15 minutes unless both the load-test environment and
 the explicit override are enabled. Authentication retains its separate
-20-request limit; the JMeter plan logs in once per run.
+20-request limit by default. `LOCAL_LOAD_TEST_AUTH_LIMIT` overrides that limit
+only when load-test mode and the explicit override are enabled, and only for
+requests whose socket peer is a loopback address. The JMeter plan logs in once
+per run, so only raise this limit when a controlled local test requires it.
+
+### Temporary performance instrumentation
+
+For local diagnosis, the backend can emit JSON performance events for
+`GET /api/applications`, `GET /api/dashboard/report`, and archive maintenance.
+Enable it only in the PowerShell window used to start the backend:
+
+```powershell
+$env:NODE_ENV = "loadtest"
+$env:PERFORMANCE_INSTRUMENTATION = "true"
+npm --prefix backend start
+```
+
+The existing dedicated `DB_NAME` and other load-test settings still apply.
+Instrumentation is active only when the flag is `true` and `NODE_ENV` is
+`development` or `loadtest`; it is disabled in production. JSON log lines go
+to the backend console and include request/job IDs, connection-acquisition
+durations, query durations, request totals, and archive-job outcomes. They
+use fixed query labels and do not include SQL, parameters, tokens, or result
+data. Set the flag to `false` or remove it to disable instrumentation.
 
 Run the staged profiles from the repository root:
 
