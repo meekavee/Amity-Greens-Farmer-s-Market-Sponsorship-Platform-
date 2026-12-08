@@ -129,8 +129,10 @@ loaded into production.
   page and the sponsor's application history. PDF and image files use the
   browser's native viewer; other file types download directly. Any file up to
   5 MB can be uploaded.
-- The backend runs the archive check at startup, every six hours, and when
-  application or dashboard history is requested. Existing databases need the
+- The backend runs the archive check at startup and then at one-minute
+  intervals. Application and dashboard requests do not run the archive job;
+  newly expired records can therefore take up to one interval to appear as
+  archived. Existing databases need the
   migration above; a fresh database gets the archive columns from `schema.sql`.
 - Unverified accounts are deleted once they are at least 24 hours old. The
   backend checks at startup and hourly; deleting an account also removes its

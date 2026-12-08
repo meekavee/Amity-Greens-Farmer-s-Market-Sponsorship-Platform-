@@ -11,6 +11,7 @@ const { rateLimit } = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
 const mysql = require("mysql2/promise");
 const { google } = require("googleapis");
+const createSingleFlightTask = require("./application-archive-maintenance");
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -505,7 +506,6 @@ const purgeExpiredUnverifiedUsers = async () => {
 };
 
 const getApplication = async (applicationId) => {
-  await archiveExpiredApplications();
   const [rows] = await pool.execute(
     `SELECT
       a.id,
@@ -1126,7 +1126,6 @@ app.post("/api/applications", requireAuth, requireRole("sponsor"), async (reques
 });
 
 const getDashboardReport = async () => {
-  await archiveExpiredApplications();
   const [currentMonthRows] = await pool.execute(
     "SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m') AS month"
   );
@@ -1277,6 +1276,9 @@ const archiveExpiredApplications = async () => {
   );
 };
 
+const runApplicationArchiveMaintenance = createSingleFlightTask(archiveExpiredApplications);
+const applicationArchiveFreshnessIntervalMs = 60 * 1000;
+
 app.get("/api/applications", requireAuth, async (request, response, next) => {
   try {
     const status = typeof request.query.status === "string" ? request.query.status : "";
@@ -1300,8 +1302,6 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     if (!["active", "archived", "all"].includes(archive)) {
       return sendError(response, 400, "archive must be active, archived, or all.");
     }
-
-    await archiveExpiredApplications();
 
     if (search.length > 100) {
       return sendError(response, 400, "Search must be 100 characters or fewer.");
@@ -1496,7 +1496,8 @@ app.patch("/api/notifications/:id/read", requireAuth, requireRole("sponsor"), as
 });
 
 app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"), async (request, response, next) => {
-  const connection = await pool.getConnection();
+  let connection = null;
+  let transactionStarted = false;
 
   try {
     const { status, remarks = null } = request.body;
@@ -1506,19 +1507,56 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
       return sendError(response, 400, "Status must be approved or rejected.");
     }
 
-    await archiveExpiredApplications();
+    connection = await pool.getConnection();
     await connection.beginTransaction();
+    transactionStarted = true;
     const [applications] = await connection.execute(
-      "SELECT status, sponsor_id, archived_at FROM sponsorship_applications WHERE id = ? FOR UPDATE",
+      `SELECT applications.status, applications.sponsor_id, applications.archived_at,
+              CASE
+                WHEN (applications.status = 'pending'
+                  AND applications.submitted_at <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
+                  OR (applications.status IN ('approved', 'rejected')
+                    AND COALESCE(
+                      (
+                        SELECT MAX(history.changed_at)
+                        FROM application_status_history AS history
+                        WHERE history.application_id = applications.id
+                          AND history.new_status = applications.status
+                      ),
+                      applications.updated_at
+                    ) <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
+                THEN TRUE
+                ELSE FALSE
+              END AS archive_due
+       FROM sponsorship_applications AS applications
+       WHERE applications.id = ?
+       FOR UPDATE`,
       [request.params.id]
     );
 
     if (!applications[0]) {
       await connection.rollback();
+      transactionStarted = false;
       return sendError(response, 404, "Application not found.");
     }
-    if (applications[0].archived_at) {
-      await connection.rollback();
+    if (applications[0].archived_at || applications[0].archive_due) {
+      if (!applications[0].archived_at) {
+        await connection.execute(
+          `UPDATE sponsorship_applications
+           SET archived_at = CURRENT_TIMESTAMP,
+               archive_reason = CASE
+                 WHEN status = 'pending' THEN 'pending_timeout'
+                 ELSE 'resolved_timeout'
+               END
+           WHERE id = ? AND archived_at IS NULL`,
+          [request.params.id]
+        );
+        await connection.commit();
+        transactionStarted = false;
+      } else {
+        await connection.rollback();
+        transactionStarted = false;
+      }
       return sendError(response, 409, "Archived applications are read-only and cannot be changed.");
     }
 
@@ -1547,12 +1585,18 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
     }
 
     await connection.commit();
+    transactionStarted = false;
+    connection.release();
+    connection = null;
     return response.json({ application: await getApplication(request.params.id) });
   } catch (error) {
-    await connection.rollback();
+    if (connection && transactionStarted) {
+      await connection.rollback();
+      transactionStarted = false;
+    }
     return next(error);
   } finally {
-    connection.release();
+    if (connection) connection.release();
   }
 });
 
@@ -1894,7 +1938,6 @@ app.post("/api/calendar/availability", requireAuth, requireRole("organizer"), as
 
 app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
-    await archiveExpiredApplications();
     const [applications] = await pool.execute(
       `SELECT id, company_name, category
        FROM sponsorship_applications
@@ -1935,7 +1978,6 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
 
 app.get("/api/calendar/meetings", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
-    await archiveExpiredApplications();
     const [meetings] = await pool.execute(
       `SELECT events.id AS meeting_id, events.starts_at, events.ends_at, events.location,
               applications.id AS application_id,
@@ -1957,7 +1999,6 @@ app.get("/api/calendar/meetings", requireAuth, requireRole("sponsor"), async (re
 
 app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
-    await archiveExpiredApplications();
     const { applicationId } = request.body;
     if (!/^\d+$/.test(request.params.id) || !/^\d+$/.test(String(applicationId))) {
       return sendError(response, 400, "Choose a valid available time and approved application.");
@@ -2127,7 +2168,6 @@ app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponso
 app.post("/api/calendar/meetings", requireAuth, requireRole("organizer"), async (request, response, next) => {
   try {
     return sendError(response, 410, "Direct meeting creation is disabled. Publish availability from an accepted application instead.");
-    await archiveExpiredApplications();
     const { applicationId, startsAt, endsAt, location = "", description = "" } = request.body;
     const startDate = new Date(startsAt);
     const endDate = new Date(endsAt);
@@ -2990,9 +3030,9 @@ const onServerStart = () => {
   purgeExpiredUnverifiedUsers().catch((error) => {
     console.error("Could not delete expired unverified accounts.", error);
   });
-  archiveExpiredApplications().catch((error) => {
+  runApplicationArchiveMaintenance().catch((error) => {
     console.error("Could not archive expired sponsorship applications.", error);
-  });
+  }).finally(scheduleApplicationArchiveMaintenance);
 };
 
 if (localLoadTestMode) {
@@ -3015,9 +3055,13 @@ const unverifiedUserCleanupInterval = setInterval(() => {
 }, 60 * 60 * 1000);
 unverifiedUserCleanupInterval.unref();
 
-const applicationArchiveInterval = setInterval(() => {
-  archiveExpiredApplications().catch((error) => {
-    console.error("Could not archive expired sponsorship applications.", error);
-  });
-}, 6 * 60 * 60 * 1000);
-applicationArchiveInterval.unref();
+const scheduleApplicationArchiveMaintenance = () => {
+  const timer = setTimeout(() => {
+    runApplicationArchiveMaintenance()
+      .catch((error) => {
+        console.error("Could not archive expired sponsorship applications.", error);
+      })
+      .finally(scheduleApplicationArchiveMaintenance);
+  }, applicationArchiveFreshnessIntervalMs);
+  timer.unref();
+};
