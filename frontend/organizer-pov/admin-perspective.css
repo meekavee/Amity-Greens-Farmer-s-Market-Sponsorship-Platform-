@@ -2261,6 +2261,24 @@ table .date {
   margin-top: 0;
 }
 
+.timeslot .select-all-times {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 8px 0 10px;
+  box-sizing: border-box;
+  color: #062230;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.select-all-times input {
+  appearance: auto;
+  margin: 0;
+}
+
 #location-title{
   margin-top: 5%;
   width: 170px;
@@ -2369,6 +2387,7 @@ table .date {
   font-weight: bold;
   transition: transform 0.3s ease;
   margin: 8px;
+  border-radius: 20px;
 }
 
 .notify {
