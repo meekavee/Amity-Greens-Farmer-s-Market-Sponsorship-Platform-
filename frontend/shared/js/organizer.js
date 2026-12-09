@@ -2075,6 +2075,7 @@
   const calendarStatus = document.getElementById("calendar-connection-status");
   const availabilityDate = document.getElementById("availability-date");
   const availabilityEndDate = document.getElementById("availability-end-date");
+  const selectAllTimesCheckbox = document.getElementById("select-all-times");
   const availabilityCalendarGrid = document.getElementById("availability-calendar-grid");
   const availabilityMonthLabel = document.getElementById("availability-month-label");
   const previousAvailabilityMonthButton = document.getElementById("availability-previous-month");
@@ -2093,7 +2094,7 @@
   }
 
   if (saveAvailabilityButton && calendarStatus && availabilityDate && availabilityEndDate
-    && availabilityCalendarGrid && availabilityMonthLabel && previousAvailabilityMonthButton
+    && selectAllTimesCheckbox && availabilityCalendarGrid && availabilityMonthLabel && previousAvailabilityMonthButton
     && nextAvailabilityMonthButton && selectedAvailabilityDateLabel && linkedApplicationId
     && availabilityPublishedDialog && availabilityPublishedOkButton && api?.getToken()) {
     let linkedApplication = null;
@@ -2127,51 +2128,19 @@
         && availabilityEventStartDate(event) <= dateKey
         && dateKey <= availabilityEventEndDate(event)
       );
+    const getMeetingBusinessDateKeysInRange = (startKey, endKey) =>
+      getDateKeysInRange(startKey, endKey).filter(isMeetingBusinessDay);
     const isUnavailableMeetingRange = (startKey, endKey) =>
-      getDateKeysInRange(startKey, endKey).find(isUnavailableMeetingDate) || "";
-    const hasScheduleConflict = (startsAt, endsAt, excludedId = null) =>
-      availabilityCalendarEvents.find((event) => {
-        if (String(event.id) === String(excludedId)) return false;
-        if (String(event.availability_application_id) === String(linkedApplicationId)) return false;
-        if (isAvailabilityAllDayEvent(event)) {
-          const lastOccupiedInstant = new Date(endsAt.getTime() - 1);
-          return availabilityEventStartDate(event) <= getManilaDateKey(lastOccupiedInstant)
-            && availabilityEventEndDate(event) >= getManilaDateKey(startsAt);
-        }
-        const eventStartsAt = new Date(event.starts_at);
-        const eventEndsAt = new Date(event.ends_at);
-        return startsAt < eventEndsAt && endsAt > eventStartsAt;
-      });
-    const updateAvailabilityTimeChoices = () => {
-      if (!availabilityEventsReady) return;
-      const startKey = availabilityDate.value;
-      const endKey = availabilityEndDate.value || startKey;
-      document.querySelectorAll(".timeslot input").forEach((checkbox) => {
-        checkbox.disabled = false;
-        checkbox.title = "";
-        if (!startKey) {
-          return;
-        }
-        if (!endKey || isUnavailableMeetingRange(startKey, endKey)) {
-          checkbox.disabled = true;
-          checkbox.title = "Meetings and availability are Monday–Thursday only; all-day event dates are blocked.";
-          return;
-        }
-
-        const [hour, minute] = checkbox.value.split(":").map(Number);
-        const startTime = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-        const unavailable = getDateKeysInRange(startKey, endKey).some((dateKey) => {
-          const startsAt = createManilaDateTime(dateKey, startTime);
-          const endsAt = new Date(startsAt.getTime() + 60 * 60 * 1000);
-          return !isValidMeetingPeriod(startsAt, endsAt)
-            || hasScheduleConflict(startsAt, endsAt, linkedMeeting?.id);
-        });
-        if (unavailable) {
-          checkbox.disabled = true;
-          checkbox.title = "This time overlaps another schedule.";
-          if (checkbox.checked) checkbox.checked = false;
-        }
-      });
+      getMeetingBusinessDateKeysInRange(startKey, endKey).find(isUnavailableMeetingDate) || "";
+    const updateSelectAllTimes = () => {
+      const availableTimes = [...document.querySelectorAll(".timeslot input[type='checkbox'][value]")]
+        .filter((checkbox) => !checkbox.disabled);
+      const selectedAvailableTimes = availableTimes.filter((checkbox) => checkbox.checked);
+      selectAllTimesCheckbox.disabled = availableTimes.length === 0;
+      selectAllTimesCheckbox.checked = availableTimes.length > 0
+        && selectedAvailableTimes.length === availableTimes.length;
+      selectAllTimesCheckbox.indeterminate = selectedAvailableTimes.length > 0
+        && selectedAvailableTimes.length < availableTimes.length;
     };
 
     const loadAvailabilityEvents = async () => {
@@ -2186,7 +2155,6 @@
       }
       availabilityCalendarEvents = events;
       availabilityEventsReady = true;
-      updateAvailabilityTimeChoices();
       renderAvailabilityCalendar();
       saveAvailabilityButton.disabled = !linkedApplicationReady || Boolean(linkedMeeting);
       return true;
@@ -2263,7 +2231,6 @@
             availabilityEndDate.value = nextEnd;
             calendarStatus.textContent = "";
           }
-          updateAvailabilityTimeChoices();
           renderAvailabilityCalendar();
         });
         availabilityCalendarGrid.append(dayButton);
@@ -2298,8 +2265,7 @@
           year: "numeric"
         })}. Choose an end date.`;
       } else {
-        selectedAvailabilityDateLabel.textContent = availabilitySelectionError
-          || "Select Monday–Thursday dates; days containing all-day events are blocked.";
+        selectedAvailabilityDateLabel.textContent = availabilitySelectionError;
       }
     };
 
@@ -2350,13 +2316,8 @@
       saveAvailabilityButton.disabled = Boolean(linkedMeeting);
 
       if (linkedMeeting) {
-        const start = new Date(linkedMeeting.starts_at);
-        const end = new Date(linkedMeeting.ends_at);
-        meetingCurrentStatus.hidden = false;
-        meetingCurrentStatus.textContent = `Confirmed meeting: ${start.toLocaleString()}–${end.toLocaleTimeString(undefined, {
-          hour: "numeric",
-          minute: "2-digit"
-        })}${linkedMeeting.location ? ` at ${linkedMeeting.location}` : ""}. Cancel it before publishing new availability.`;
+        meetingCurrentStatus.textContent = "";
+        meetingCurrentStatus.hidden = true;
         cancelSponsorMeetingButton.hidden = false;
       } else {
         meetingCurrentStatus.textContent = "";
@@ -2365,10 +2326,16 @@
       }
       linkedApplicationReady = true;
       saveAvailabilityButton.disabled = !availabilityEventsReady || Boolean(linkedMeeting);
-      updateAvailabilityTimeChoices();
+      updateSelectAllTimes();
     };
 
-    document.querySelector(".timeslot").addEventListener("change", updateAvailabilityTimeChoices);
+    document.querySelector(".timeslot").addEventListener("change", updateSelectAllTimes);
+    selectAllTimesCheckbox.addEventListener("change", () => {
+      document.querySelectorAll(".timeslot input[type='checkbox'][value]").forEach((checkbox) => {
+        if (!checkbox.disabled) checkbox.checked = selectAllTimesCheckbox.checked;
+      });
+      updateSelectAllTimes();
+    });
     availabilityPublishedOkButton.addEventListener("click", () => {
       window.location.href = "Application.html?status=approved";
     });
@@ -2380,7 +2347,9 @@
     });
 
     cancelSponsorMeetingButton.addEventListener("click", async () => {
-      if (!linkedMeeting || !window.confirm("Cancel this confirmed sponsor meeting? The sponsor will be notified.")) return;
+      if (!linkedMeeting || !await window.amityGreensDialog.confirm(
+        "Cancel this confirmed sponsor meeting? The sponsor will be notified."
+      )) return;
       cancelSponsorMeetingButton.disabled = true;
       calendarStatus.textContent = "Canceling the confirmed meeting...";
       try {
@@ -2403,7 +2372,7 @@
       calendarStatus.removeAttribute("data-state");
       const selectedDate = availabilityDate.value;
       const selectedEndDate = availabilityEndDate.value;
-      const selectedTimes = [...document.querySelectorAll(".timeslot input:checked")];
+      const selectedTimes = [...document.querySelectorAll(".timeslot input[type='checkbox'][value]:checked")];
 
       if (!selectedDate || !selectedEndDate) {
         calendarStatus.textContent = "Choose a start date and end date from the calendar.";
@@ -2426,7 +2395,7 @@
       const location = "City Agriculture Office -Pagadian";
       const now = new Date();
       const slots = [];
-      for (const dateKey of getDateKeysInRange(selectedDate, selectedEndDate)) {
+      for (const dateKey of getMeetingBusinessDateKeysInRange(selectedDate, selectedEndDate)) {
         selectedTimes.forEach((checkbox) => {
           const [hour, minute] = checkbox.value.split(":").map(Number);
           const startsAt = createManilaDateTime(dateKey, `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`);
@@ -2434,17 +2403,8 @@
         });
       }
 
-      if (slots.length > 120) {
-        calendarStatus.textContent = "Publish no more than 120 meeting slots at once. Narrow the date range or choose fewer times.";
-        return;
-      }
       if (slots.some((slot) => slot.startsAt <= now)) {
         calendarStatus.textContent = "Selected meeting times must be in the future.";
-        return;
-      }
-      if (slots.some((slot) => hasScheduleConflict(slot.startsAt, slot.endsAt, linkedMeeting?.id))) {
-        calendarStatus.textContent = "One or more selected times overlap another schedule. Choose another day or time.";
-        calendarStatus.dataset.state = "error";
         return;
       }
 
@@ -2466,7 +2426,7 @@
             }))
           })
         });
-        document.querySelectorAll(".timeslot input:checked").forEach((checkbox) => {
+        document.querySelectorAll(".timeslot input[type='checkbox'][value]:checked").forEach((checkbox) => {
           checkbox.checked = false;
         });
         availabilityPublishedDialog.showModal();

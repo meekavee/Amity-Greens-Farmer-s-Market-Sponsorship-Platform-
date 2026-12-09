@@ -202,16 +202,18 @@ const createNotification = async (executor, {
   [userId, type, title, message, applicationId, calendarEventId]
 );
 
-const findCalendarConflict = async (connection, startsAt, endsAt, excludeEventId = null) => {
+const findCalendarConflict = async (connection, startsAt, endsAt, excludeEventId = null, excludeSummary = null) => {
   const excludedEventClause = excludeEventId === null ? "" : "AND id <> ?";
-  const parameters = excludeEventId === null
-    ? [endsAt, startsAt]
-    : [endsAt, startsAt, excludeEventId];
+  const excludedSummaryClause = excludeSummary === null ? "" : "AND summary <> ?";
+  const parameters = [endsAt, startsAt];
+  if (excludeEventId !== null) parameters.push(excludeEventId);
+  if (excludeSummary !== null) parameters.push(excludeSummary);
   const [events] = await connection.execute(
     `SELECT id, summary, starts_at, ends_at
      FROM calendar_events
      WHERE starts_at < ? AND ends_at > ?
        ${excludedEventClause}
+       ${excludedSummaryClause}
      ORDER BY starts_at
      LIMIT 1
      FOR UPDATE`,
@@ -2046,7 +2048,6 @@ app.post("/api/calendar/availability", requireAuth, requireRole("organizer"), as
     if (!/^\d+$/.test(String(applicationId))
       || !Array.isArray(slots)
       || slots.length === 0
-      || slots.length > 120
       || slots.some((slot) =>
         !slot
         || typeof slot !== "object"
@@ -2103,12 +2104,6 @@ app.post("/api/calendar/availability", requireAuth, requireRole("organizer"), as
       );
 
       for (const slot of normalizedSlots) {
-        const conflict = await findCalendarConflict(connection, slot.startsAt, slot.endsAt);
-        if (conflict) {
-          await connection.rollback();
-          return sendCalendarConflict(response, conflict);
-        }
-
         await connection.execute(
           `INSERT INTO calendar_events
             (created_by_user_id, summary, description, location, availability_application_id, starts_at, ends_at)
@@ -2138,7 +2133,7 @@ app.post("/api/calendar/availability", requireAuth, requireRole("organizer"), as
         userId: application.sponsor_id,
         type: "meeting_availability_published",
         title: "Meeting times are available",
-        message: `The organizer published ${normalizedSlots.length} meeting time(s) for your accepted sponsorship application. Choose and confirm a meeting schedule.`,
+        message: "The organizer published meeting time options for your accepted sponsorship application. Choose and confirm an available schedule.",
         applicationId: application.id
       });
 
@@ -2170,7 +2165,15 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
     );
     const [availability] = await pool.execute(
       `SELECT events.id, events.starts_at, events.ends_at, events.location,
-              events.availability_application_id AS application_id
+              events.availability_application_id AS application_id,
+              NOT EXISTS (
+                SELECT 1
+                FROM calendar_events AS conflicts
+                WHERE conflicts.id <> events.id
+                  AND conflicts.summary <> ?
+                  AND conflicts.starts_at < events.ends_at
+                  AND conflicts.ends_at > events.starts_at
+              ) AS is_available
        FROM calendar_events AS events
        LEFT JOIN sponsorship_applications AS applications
          ON applications.id = events.availability_application_id
@@ -2182,13 +2185,13 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
          AND applications.status = 'approved'
          AND applications.archived_at IS NULL
        ORDER BY starts_at`,
-      [sponsorAvailabilitySummary, request.user.sub]
+      [sponsorAvailabilitySummary, sponsorAvailabilitySummary, request.user.sub]
     );
     return response.json({
       applications,
-      availability: availability.filter((slot) =>
-        isValidMeetingPeriod(new Date(slot.starts_at), new Date(slot.ends_at))
-      )
+      availability: availability
+        .filter((slot) => isValidMeetingPeriod(new Date(slot.starts_at), new Date(slot.ends_at)))
+        .map((slot) => ({ ...slot, is_available: Boolean(slot.is_available) }))
     });
   } catch (error) {
     return next(error);
@@ -2275,7 +2278,8 @@ app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponso
         connection,
         new Date(slot.starts_at),
         new Date(slot.ends_at),
-        slot.id
+        slot.id,
+        sponsorAvailabilitySummary
       );
       if (conflict) {
         await connection.rollback();

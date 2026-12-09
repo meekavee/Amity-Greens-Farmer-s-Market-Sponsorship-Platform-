@@ -34,12 +34,13 @@
     .amity-system-dialog__message {
       margin: 0;
       padding: 20px 24px;
+      text-align: center;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
     .amity-system-dialog__actions {
       display: flex;
-      justify-content: flex-end;
+      justify-content: center;
       gap: 10px;
       padding: 0 24px 20px;
     }
@@ -53,6 +54,7 @@
       background: #093349;
       font: inherit;
       font-weight: 650;
+      text-align: center;
       cursor: pointer;
       align-self: center;
     }

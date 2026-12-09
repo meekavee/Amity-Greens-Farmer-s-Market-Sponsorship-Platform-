@@ -157,8 +157,10 @@
   loadProfileImage().catch((error) => console.error("Could not load the profile image.", error));
 
   const avatarInput = document.getElementById("avatar");
+  const avatarChangeButton = document.querySelector(".avatar-change-button");
 
   if (avatarInput) {
+    avatarChangeButton?.addEventListener("click", () => avatarInput.click());
     avatarInput.addEventListener("change", async (event) => {
       const [file] = event.target.files;
       if (!file) {
@@ -187,10 +189,18 @@
   const sponsorScheduleStatus = document.getElementById("sponsor-schedule-status");
   const sponsorMeetingConfirmationDialog = document.getElementById("sponsor-meeting-confirmation-dialog");
   const sponsorMeetingConfirmationMessage = document.getElementById("sponsor-meeting-confirmation-message");
+  const sponsorMeetingConfirmationBack = document.getElementById("sponsor-meeting-confirmation-back");
   const requestedScheduleApplicationId = new URLSearchParams(window.location.search).get("applicationId");
   const sponsorMeetingLocation = "City Agriculture Office -Pagadian";
+  const sponsorMeetingTimes = ["08:00", "09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "16:00", "17:00"];
+  if (sponsorMeetingConfirmationDialog && sponsorMeetingConfirmationBack) {
+    sponsorMeetingConfirmationBack.addEventListener("click", () => {
+      sponsorMeetingConfirmationDialog.close();
+    });
+  }
   if (sponsorApprovedApplications && sponsorAvailabilityList && sponsorScheduleStatus) {
     let availableSlots = [];
+    let approvedApplications = [];
     let selectedScheduleApplicationId = "";
     let selectedAvailabilityId = "";
     let selectedDateKey = "";
@@ -209,6 +219,8 @@
 
       const getDateKey = (date) =>
         `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      const getTimeKey = (date) =>
+        `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
       const slotsByDate = new Map();
       selectedSlots.forEach((slot) => {
         const dateKey = getDateKey(new Date(slot.starts_at));
@@ -275,26 +287,58 @@
         : "Available times";
       timePanel.append(timeHeading);
       const dailySlots = slotsByDate.get(selectedDateKey) || [];
-      if (dailySlots.length) {
+      if (selectedDateKey && dailySlots.length) {
         const timeOptions = document.createElement("div");
         timeOptions.className = "sponsor-availability-time-options";
         timeOptions.setAttribute("role", "radiogroup");
         timeOptions.setAttribute("aria-label", "Choose one meeting time");
-        dailySlots.forEach((slot) => {
-          const label = document.createElement("label");
-          label.className = "sponsor-availability-time-option";
-          const radio = document.createElement("input");
-          radio.type = "radio";
-          radio.name = "sponsor-meeting-time";
-          radio.value = slot.id;
-          radio.dataset.availabilityId = slot.id;
-          radio.checked = String(slot.id) === selectedAvailabilityId;
-          const time = document.createElement("time");
-          const start = new Date(slot.starts_at);
-          time.dateTime = start.toISOString();
-          time.textContent = `${start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}–${new Date(slot.ends_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
-          label.append(radio, time);
-          timeOptions.append(label);
+        sponsorMeetingTimes.forEach((timeKey) => {
+          const matchingSlots = dailySlots.filter((slot) => getTimeKey(new Date(slot.starts_at)) === timeKey);
+          const bookableSlots = matchingSlots.filter((slot) => slot.is_available !== false);
+          if (!bookableSlots.length) {
+            const label = document.createElement("label");
+            label.className = "sponsor-availability-time-option is-unavailable";
+            const radio = document.createElement("input");
+            radio.type = "radio";
+            radio.name = "sponsor-meeting-time";
+            radio.disabled = true;
+            const [hour, minute] = timeKey.split(":").map(Number);
+            const start = new Date(2000, 0, 1, hour, minute);
+            const end = new Date(start.getTime() + 60 * 60 * 1000);
+            const time = document.createElement("time");
+            time.dateTime = timeKey;
+            time.textContent = `${start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}–${end.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+            label.append(radio, time);
+            timeOptions.append(label);
+            return;
+          }
+
+          bookableSlots.forEach((slot) => {
+            const label = document.createElement("label");
+            label.className = "sponsor-availability-time-option";
+            const radio = document.createElement("input");
+            radio.type = "radio";
+            radio.name = "sponsor-meeting-time";
+            radio.value = slot.id;
+            radio.dataset.availabilityId = slot.id;
+            radio.checked = String(slot.id) === selectedAvailabilityId;
+            const time = document.createElement("time");
+            const start = new Date(slot.starts_at);
+            time.dateTime = start.toISOString();
+            time.textContent = `${start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}–${new Date(slot.ends_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+            label.append(radio, time);
+            if (!selectedScheduleApplicationId && approvedApplications.length > 1) {
+              const application = approvedApplications.find((candidate) =>
+                String(candidate.id) === String(slot.application_id)
+              );
+              if (application) {
+                const applicationName = document.createElement("span");
+                applicationName.textContent = application.company_name;
+                label.append(applicationName);
+              }
+            }
+            timeOptions.append(label);
+          });
         });
         timePanel.append(timeOptions);
         const location = document.createElement("p");
@@ -324,6 +368,7 @@
         const requestedApplication = applications.find((application) =>
           String(application.id) === String(requestedScheduleApplicationId)
         );
+        approvedApplications = applications;
         selectedScheduleApplicationId = requestedApplication ? String(requestedApplication.id) : "";
         sponsorApprovedApplications.textContent = applications.length
           ? (requestedApplication
@@ -363,7 +408,9 @@
       );
       if (!slot) return;
       const meetingTime = new Date(slot.starts_at).toLocaleString();
-      if (!window.confirm(`Confirm your meeting for ${meetingTime} at ${sponsorMeetingLocation}?`)) {
+      if (!await window.amityGreensDialog.confirm(
+        `Confirm your meeting for ${meetingTime} at ${sponsorMeetingLocation}?`
+      )) {
         return;
       }
 

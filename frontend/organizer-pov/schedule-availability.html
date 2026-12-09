@@ -52,7 +52,7 @@
                 </div>
                 <div id="availability-calendar-grid" class="availability-calendar-grid"></div>
               </div>
-              <p id="availability-selected-date" aria-live="polite">Select a start date, then an end date. Click the same date twice for a single day.</p>
+              <p id="availability-selected-date" aria-live="polite"></p>
               <input id="availability-date" type="hidden">
               <input id="availability-end-date" type="hidden">
             </div>
@@ -66,10 +66,14 @@
         <div class="time-column">
           <div class="time"><div id="time-title">Time Availability</div>
             <div class="timeslot">
-              <label><input type="checkbox" value="07:00"> 8:00AM</label>
+              <label class="select-all-times" for="select-all-times">
+                <input id="select-all-times" type="checkbox">
+                Select All
+              </label>
+              <label><input type="checkbox" value="08:00"> 8:00AM</label>
               <label><input type="checkbox" value="09:00"> 9:00AM</label>
-              <label><input type="checkbox" value="11:00"> 10:00AM</label>
-              <label><input type="checkbox" value="1:00"> 11:00AM</label>
+              <label><input type="checkbox" value="10:00"> 10:00AM</label>
+              <label><input type="checkbox" value="11:00"> 11:00AM</label>
               <label><input type="checkbox" value="13:00"> 1:00PM</label>
               <label><input type="checkbox" value="14:00"> 2:00PM</label>
               <label><input type="checkbox" value="15:00"> 3:00PM</label>
@@ -83,7 +87,7 @@
       <div class="notify">
         <p id="meeting-application-status" role="status" aria-live="polite" hidden></p>
         <p id="meeting-current-status" role="status" aria-live="polite" hidden></p>
-        <button id="cancel-sponsor-meeting" type="button" hidden>Cancel confirmed meeting</button>
+        <button id="cancel-sponsor-meeting" type="button" hidden>Cancel Meeting</button>
         <button id="save-availability" type="button">Notify Sponsor</button>
         <p id="calendar-connection-status" role="status" aria-live="polite"></p>
       </div>
