@@ -1,0 +1,3 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1796727056973,3,Setup Health Check,200,OK,FMSP - Authentication Setup 1-1,text,true,,1035,159,1,1,http://127.0.0.1:3000/api/health,3,0,1
+1796727056977,374,Login Request,401,Unauthorized,FMSP - Authentication Setup 1-1,text,false,,1045,275,1,1,http://127.0.0.1:3000/api/auth/login,374,0,0
