@@ -29,6 +29,24 @@ from the repository root (for example, with the VS Code Live Server extension).
 See [backend setup](documentation/backend-setup.md) for email, database,
 security, and JMeter load-test details.
 
+## Fixing large budget upload errors
+
+If MySQL reports `ER_NET_PACKET_TOO_LARGE` when submitting an application with
+a budget document, increase MySQL's packet limit. The backend accepts documents
+up to 5 MB, so configure MySQL with some headroom:
+
+1. In the XAMPP Control Panel, open **Config** for MySQL and edit `my.ini`.
+2. Under the `[mysqld]` section, add or update:
+
+   ```ini
+   max_allowed_packet=64M
+   ```
+
+3. Save the file, stop and start MySQL from the XAMPP Control Panel, then
+   restart the API with `scripts/windows/restart-backend.bat`.
+
+Restarting only the backend does not change MySQL's packet limit.
+
 ## Configuration and test data
 
 Keep `backend/.env` and `backend/env.test` private. They are excluded by the

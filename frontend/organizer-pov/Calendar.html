@@ -7,7 +7,7 @@
         <link rel="icon" type="image/x-icon" href="../assets/branding/favicon%20(1).ico">
         <link rel="stylesheet" href="admin-perspective.css"/>
         <script src="../shared/js/api-client.js?v=20261104-system-dialogs" defer></script>
-        <script src="../shared/js/organizer.js?v=20261104-system-dialogs" defer></script>
+        <script src="../shared/js/organizer.js?v=20261210-category-overlap" defer></script>
     </head>
     <body>
 
@@ -43,12 +43,12 @@
 
                 <section id="next-upcoming" aria-label="Upcoming schedule">
                     <article class="calendar-summary">
-                        <h3>Next scheduled event</h3>
-                        <div class="next-event">Loading events...</div>
+                        <h3>Next Farmers' Market</h3>
+                        <div class="next-event">Loading schedule...</div>
                     </article>
                     <article class="calendar-summary">
                         <h3>Upcoming Meeting(s)</h3>
-                        <div class="upcoming-meeting">Loading events...</div>
+                        <div class="upcoming-meeting">Loading meetings...</div>
                     </article>
                 </section>
 
@@ -60,9 +60,9 @@
                             <button id="calendar-next-month" type="button" aria-label="Next month"> >> </button>
                         </div>
                         <h2 id="calendar-month-label"></h2>
-                        <div class="calendar-legend" aria-label="Calendar event types">
+                        <div class="calendar-legend" aria-label="Calendar schedule types">
                             <span><span class="calendar-legend-swatch calendar-legend-meeting" aria-hidden="true"></span>Meeting</span>
-                            <span><span class="calendar-legend-swatch calendar-legend-event" aria-hidden="true"></span>Event</span>
+                            <span><span class="calendar-legend-swatch calendar-legend-event" aria-hidden="true"></span>Farmers' Market</span>
                         </div>
                     </div>
                     <div class="calendar-weekdays" aria-hidden="true">
@@ -71,12 +71,12 @@
                     <div id="calendar-grid" class="calendar-grid" aria-label="Calendar dates"></div>
                     <section id="calendar-event-popup" class="calendar-event-popup" role="dialog" aria-labelledby="calendar-event-popup-title" hidden>
                         <div class="calendar-event-popup-heading">
-                            <h2 id="calendar-event-popup-title">Add event</h2>
+                            <h2 id="calendar-event-popup-title">Schedule Farmers' Market</h2>
                             <button id="calendar-event-cancel" type="button">Cancel</button>
                         </div>
                         <form id="calendar-event-form" class="calendar-event-form">
                             <label>
-                                Event name
+                                Farmers' Market name
                                 <input id="calendar-event-summary" name="summary" type="text" maxlength="255" required>
                             </label>
                             <label>
@@ -108,7 +108,7 @@
                                 Description (optional)
                                 <textarea id="calendar-event-description" name="description" rows="3"></textarea>
                             </label>
-                            <button type="submit">Add event</button>
+                            <button type="submit">Schedule Farmers' Market</button>
                             <p id="calendar-event-form-status" role="status" aria-live="polite"></p>
                         </form>
                     </section>

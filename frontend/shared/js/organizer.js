@@ -1525,8 +1525,8 @@
       eventEndDateInput.setCustomValidity("");
       eventCategoryInput.setCustomValidity("");
       editingBudgetEventId = eventToEdit?.id || null;
-      eventPopupTitle.textContent = editingBudgetEventId ? "Edit budget plan" : "Add event";
-      eventSubmitButton.textContent = editingBudgetEventId ? "Move event" : "Add event";
+      eventPopupTitle.textContent = editingBudgetEventId ? "Edit Farmers' Market entry" : "Schedule Farmers' Market";
+      eventSubmitButton.textContent = editingBudgetEventId ? "Move Farmers' Market" : "Schedule Farmers' Market";
       eventStartDateInput.value = selectedDateKey;
       eventStartDateInput.min = selectedDateKey;
       eventEndDateInput.min = eventStartDateInput.value;
@@ -1613,7 +1613,7 @@
         : getTimedEventLastDateKey(event);
       const typeLabel = document.createElement("span");
       typeLabel.className = "calendar-event-type";
-      typeLabel.textContent = isMeetingEvent(event) ? "Meeting" : "Event";
+      typeLabel.textContent = isMeetingEvent(event) ? "Meeting" : "Farmers' Market";
       item.append(typeLabel);
       const summary = document.createElement("strong");
       summary.textContent = event.summary;
@@ -1653,12 +1653,12 @@
         const approval = document.createElement("span");
         approval.textContent = event.budget_id
           ? (event.approval_status === "approved" ? "Approved budget" : "Pending budget approval")
-          : "All-day event";
+          : "All-day Farmers' Market";
         const editButton = document.createElement("button");
         editButton.type = "button";
         editButton.dataset.calendarEventAction = "edit";
         editButton.dataset.eventId = event.id;
-        editButton.textContent = "Move event";
+        editButton.textContent = "Move Farmers' Market";
         item.append(approval, editButton);
         if (event.budget_id) {
           const approvalButton = document.createElement("button");
@@ -1690,15 +1690,18 @@
       const date = new Date(year, month - 1, day);
       const events = getEventsForDate(selectedDateKey);
       selectedDateLabel.textContent = formatCalendarDate(date);
-      selectedCount.textContent = events.length
-        ? `${events.length} scheduled interview${events.length === 1 ? "" : "s/events"}`
-        : "No schedule issued";
+      const meetingCount = events.filter(isMeetingEvent).length;
+      const marketCount = events.length - meetingCount;
+      selectedCount.textContent = [
+        meetingCount ? `${meetingCount} meeting${meetingCount === 1 ? "" : "s"}` : "",
+        marketCount ? `${marketCount} Farmers' Market entr${marketCount === 1 ? "y" : "ies"}` : ""
+      ].filter(Boolean).join(" · ");
       selectedEvents.replaceChildren();
 
       if (events.length === 0) {
         const emptyMessage = document.createElement("p");
         emptyMessage.className = "calendar-no-events";
-        emptyMessage.textContent = "No interviews or events scheduled for this date.";
+        emptyMessage.textContent = "No meetings or Farmers' Market entries scheduled for this date.";
         selectedEvents.append(emptyMessage);
         return;
       }
@@ -1730,13 +1733,12 @@
         const dateKey = toCalendarDateKey(date);
         const events = getEventsForDate(dateKey);
         const meetingCount = events.filter(isMeetingEvent).length;
-        const otherEventCount = events.length - meetingCount;
+        const marketCount = events.length - meetingCount;
         const dayCell = document.createElement("div");
         dayCell.className = "calendar-day";
         const officeClosed = !isMeetingBusinessDay(dateKey);
-        const allDayEvent = events.some(isAllDayEvent);
+        const hasFarmersMarketEntry = events.some(isAllDayEvent);
         if (officeClosed) dayCell.classList.add("calendar-day-office-closed");
-        if (allDayEvent) dayCell.classList.add("calendar-day-event-occupied");
         dayCell.dataset.column = String(cellIndex % 7);
 
         const dayButton = document.createElement("button");
@@ -1748,12 +1750,15 @@
         if (officeClosed) {
           dayButton.setAttribute("aria-description", "The office is closed for meetings Friday through Sunday.");
         }
-        if (allDayEvent) {
-          dayButton.setAttribute("aria-description", "This date is blocked by an all-day event.");
+        if (hasFarmersMarketEntry) {
+          dayButton.setAttribute(
+            "aria-description",
+            "A Farmers' Market entry is already scheduled on this date; overlaps in the same sponsorship category are not allowed."
+          );
         }
         const eventSummary = [
           meetingCount ? `${meetingCount} meeting${meetingCount === 1 ? "" : "s"}` : "",
-          otherEventCount ? `${otherEventCount} event${otherEventCount === 1 ? "" : "s"}` : ""
+          marketCount ? `${marketCount} Farmers' Market entr${marketCount === 1 ? "y" : "ies"}` : ""
         ].filter(Boolean).join(", ");
         dayButton.setAttribute("aria-label", `${formatCalendarDate(date)}${eventSummary ? `, ${eventSummary}` : ", no schedule issued"}`);
         if (dateKey === toCalendarDateKey(today)) dayButton.setAttribute("aria-current", "date");
@@ -1777,11 +1782,11 @@
             meetingMarker.setAttribute("aria-label", `${meetingCount} meeting${meetingCount === 1 ? "" : "s"}`);
             markers.append(meetingMarker);
           }
-          if (otherEventCount > 0) {
+          if (marketCount > 0) {
             const eventMarker = document.createElement("span");
             eventMarker.className = "calendar-event-count calendar-event-count-event";
-            eventMarker.textContent = String(otherEventCount);
-            eventMarker.setAttribute("aria-label", `${otherEventCount} event${otherEventCount === 1 ? "" : "s"}`);
+            eventMarker.textContent = String(marketCount);
+            eventMarker.setAttribute("aria-label", `${marketCount} Farmers' Market entr${marketCount === 1 ? "y" : "ies"}`);
             markers.append(eventMarker);
           }
         }
@@ -1790,13 +1795,8 @@
           selectedDateKey = dateKey;
           renderCalendar();
           renderSelectedDate();
-          if (allDayEvent) {
-            closeEventPopup();
-            eventFormStatus.textContent = "This date is occupied by an all-day event. Move or edit that event before scheduling another.";
-          } else {
-            eventFormStatus.textContent = "";
-            openEventPopup();
-          }
+          eventFormStatus.textContent = "";
+          openEventPopup();
         });
 
         const tooltip = document.createElement("div");
@@ -1809,7 +1809,7 @@
 
         if (events.length === 0) {
           const emptyMessage = document.createElement("span");
-          emptyMessage.textContent = "No interviews or events scheduled.";
+          emptyMessage.textContent = "No meetings or Farmers' Market entries scheduled.";
           tooltip.append(emptyMessage);
         } else {
           const tooltipList = document.createElement("ul");
@@ -1857,10 +1857,11 @@
           ? getEventStartDateKey(event) >= toCalendarDateKey(new Date())
           : new Date(event.starts_at) >= new Date())
         .sort((first, second) => new Date(first.starts_at) - new Date(second.starts_at));
-      const upcomingInterviews = futureEvents.filter((event) => /interview|meeting/i.test(event.summary));
+      const upcomingMarkets = futureEvents.filter((event) => !isMeetingEvent(event));
+      const upcomingMeetings = futureEvents.filter(isMeetingEvent);
 
-      renderUpcomingCard(nextEventPanel, futureEvents[0], "No upcoming events");
-      renderUpcomingCard(upcomingMeetingPanel, upcomingInterviews[0], "No upcoming interviews");
+      renderUpcomingCard(nextEventPanel, upcomingMarkets[0], "No upcoming Farmers' Market");
+      renderUpcomingCard(upcomingMeetingPanel, upcomingMeetings[0], "No upcoming meetings");
     };
 
     const refreshCalendarEvents = async () => {
@@ -1880,7 +1881,7 @@
       if (button.dataset.calendarBudgetAction === "edit") {
         const eventToEdit = allEvents.find((item) => String(item.id) === button.dataset.eventId);
         if (!eventToEdit) {
-          eventFormStatus.textContent = "Budget calendar event not found.";
+          eventFormStatus.textContent = "Farmers' Market budget entry not found.";
           return;
         }
         selectedDateKey = getEventStartDateKey(eventToEdit);
@@ -1895,7 +1896,7 @@
       if (button.dataset.calendarEventAction === "edit") {
         const eventToEdit = allEvents.find((item) => String(item.id) === button.dataset.eventId);
         if (!eventToEdit) {
-          eventFormStatus.textContent = "Calendar event not found.";
+          eventFormStatus.textContent = "Farmers' Market entry not found.";
           return;
         }
         selectedDateKey = getEventStartDateKey(eventToEdit);
@@ -1949,7 +1950,7 @@
     window.addEventListener("resize", positionEventPopup);
     window.addEventListener("scroll", positionEventPopup, true);
     eventSubmitButton.disabled = true;
-    eventFormStatus.textContent = "Loading scheduled events...";
+    eventFormStatus.textContent = "Loading scheduled Farmers' Market entries...";
     eventForm.addEventListener("submit", async (submitEvent) => {
       submitEvent.preventDefault();
       eventFormStatus.textContent = "";
@@ -1969,7 +1970,7 @@
       const eventStartDate = eventStartDateInput.value;
       const eventEndDate = eventEndDateInput.value;
       if (!eventStartDate || !eventEndDate || eventEndDate < eventStartDate) {
-        eventStartDateInput.setCustomValidity("Choose a valid event start and end date.");
+        eventStartDateInput.setCustomValidity("Choose valid Farmers' Market start and end dates.");
         eventStartDateInput.reportValidity();
         return;
       }
@@ -2000,12 +2001,12 @@
         return false;
       })();
       if (eventDatesChanged && !await window.amityGreensDialog.confirm(
-        `Move this event from ${getEventStartDateKey(eventBeingEdited)}–${getEventEndDateKey(eventBeingEdited)} to ${eventStartDate}–${eventEndDate}? The calendar and budget records will be updated.`
+        `Move this Farmers' Market entry from ${getEventStartDateKey(eventBeingEdited)}–${getEventEndDateKey(eventBeingEdited)} to ${eventStartDate}–${eventEndDate}? The calendar and budget records will be updated.`
       )) {
         return;
       }
       if (eventIncludesNonWeekendDay && !await window.amityGreensDialog.confirm(
-        "Events are preferably scheduled Friday through Sunday. This date range includes another weekday. Schedule the event anyway?"
+        "Farmers' Market entries are preferably scheduled Friday through Sunday. This date range includes another weekday. Schedule it anyway?"
       )) {
         return;
       }
