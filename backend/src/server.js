@@ -202,7 +202,6 @@ const createNotification = async (executor, {
   [userId, type, title, message, applicationId, calendarEventId]
 );
 
-<<<<<<< HEAD
 const findCalendarConflict = async (
   connection,
   startsAt,
@@ -223,14 +222,6 @@ const findCalendarConflict = async (
   if (excludeEventId !== null) parameters.push(excludeEventId);
   if (excludeSummary !== null) parameters.push(excludeSummary);
   if (category !== null) parameters.push(category);
-=======
-const findCalendarConflict = async (connection, startsAt, endsAt, excludeEventId = null, excludeSummary = null) => {
-  const excludedEventClause = excludeEventId === null ? "" : "AND id <> ?";
-  const excludedSummaryClause = excludeSummary === null ? "" : "AND summary <> ?";
-  const parameters = [endsAt, startsAt];
-  if (excludeEventId !== null) parameters.push(excludeEventId);
-  if (excludeSummary !== null) parameters.push(excludeSummary);
->>>>>>> f01c1e99ef06dfafdb8969ab55e9c8fc665fd5d9
   const [events] = await connection.execute(
     `SELECT events.id, events.summary, events.starts_at, events.ends_at,
             COALESCE(applications.category, transactions.category, events.category) AS category
@@ -242,12 +233,8 @@ const findCalendarConflict = async (connection, startsAt, endsAt, excludeEventId
      WHERE events.starts_at < ? AND events.ends_at > ?
        ${excludedEventClause}
        ${excludedSummaryClause}
-<<<<<<< HEAD
        ${categoryClause}
      ORDER BY events.starts_at
-=======
-     ORDER BY starts_at
->>>>>>> f01c1e99ef06dfafdb8969ab55e9c8fc665fd5d9
      LIMIT 1
      FOR UPDATE`,
     parameters
@@ -2203,7 +2190,6 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
     const [availability] = await pool.execute(
       `SELECT events.id, events.starts_at, events.ends_at, events.location,
               events.availability_application_id AS application_id,
-<<<<<<< HEAD
               applications.category AS application_category,
               NOT EXISTS (
                 SELECT 1
@@ -2212,22 +2198,14 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
                   ON conflict_applications.id = COALESCE(conflicts.application_id, conflicts.availability_application_id)
                 LEFT JOIN budget_transactions AS conflict_transactions
                   ON conflict_transactions.calendar_event_id = conflicts.id
-=======
-              NOT EXISTS (
-                SELECT 1
-                FROM calendar_events AS conflicts
->>>>>>> f01c1e99ef06dfafdb8969ab55e9c8fc665fd5d9
                 WHERE conflicts.id <> events.id
                   AND conflicts.summary <> ?
                   AND conflicts.starts_at < events.ends_at
                   AND conflicts.ends_at > events.starts_at
-<<<<<<< HEAD
                   AND (
                     COALESCE(conflict_applications.category, conflict_transactions.category, conflicts.category) IS NULL
                     OR COALESCE(conflict_applications.category, conflict_transactions.category, conflicts.category) = applications.category
                   )
-=======
->>>>>>> f01c1e99ef06dfafdb8969ab55e9c8fc665fd5d9
               ) AS is_available
        FROM calendar_events AS events
        LEFT JOIN sponsorship_applications AS applications
@@ -2334,12 +2312,8 @@ app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponso
         new Date(slot.starts_at),
         new Date(slot.ends_at),
         slot.id,
-<<<<<<< HEAD
         sponsorAvailabilitySummary,
         application.category
-=======
-        sponsorAvailabilitySummary
->>>>>>> f01c1e99ef06dfafdb8969ab55e9c8fc665fd5d9
       );
       if (conflict) {
         await connection.rollback();
