@@ -7,10 +7,13 @@ const crypto = require("crypto");
 const ExcelJS = require("exceljs");
 const express = require("express");
 const helmet = require("helmet");
+const net = require("node:net");
 const { rateLimit } = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
 const mysql = require("mysql2/promise");
 const { google } = require("googleapis");
+const { performance } = require("node:perf_hooks");
+const createSingleFlightTask = require("./application-archive-maintenance");
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -18,8 +21,12 @@ const jwtSecret = process.env.JWT_SECRET;
 const localLoadTestMode = process.env.NODE_ENV === "loadtest";
 const allowLocalLoadTestRateLimit = process.env.ALLOW_LOCAL_LOAD_TEST_RATE_LIMIT === "true";
 const configuredLoadTestApiLimit = Number(process.env.LOCAL_LOAD_TEST_API_LIMIT);
+const hasConfiguredLoadTestAuthLimit = process.env.LOCAL_LOAD_TEST_AUTH_LIMIT !== undefined;
+const configuredLoadTestAuthLimit = Number(process.env.LOCAL_LOAD_TEST_AUTH_LIMIT);
 const databaseHost = process.env.DB_HOST || "127.0.0.1";
 const isLocalLoadTestDatabase = /^amity_greens_loadtest_[a-z0-9_]+$/.test(process.env.DB_NAME || "");
+const performanceInstrumentationEnabled = process.env.PERFORMANCE_INSTRUMENTATION === "true"
+  && ["development", "loadtest"].includes(process.env.NODE_ENV);
 
 if (allowLocalLoadTestRateLimit && !localLoadTestMode) {
   throw new Error("The load-test API rate-limit override requires NODE_ENV=loadtest.");
@@ -34,7 +41,27 @@ if (allowLocalLoadTestRateLimit
   && (!Number.isSafeInteger(configuredLoadTestApiLimit) || configuredLoadTestApiLimit <= 300)) {
   throw new Error("LOCAL_LOAD_TEST_API_LIMIT must be an integer greater than 300.");
 }
+if (localLoadTestMode && allowLocalLoadTestRateLimit && hasConfiguredLoadTestAuthLimit
+  && (!Number.isSafeInteger(configuredLoadTestAuthLimit) || configuredLoadTestAuthLimit < 1)) {
+  throw new Error("LOCAL_LOAD_TEST_AUTH_LIMIT must be a positive integer.");
+}
 const apiRequestLimit = allowLocalLoadTestRateLimit ? configuredLoadTestApiLimit : 300;
+const isLoopbackAddress = (address) => {
+  const normalizedAddress = typeof address === "string"
+    ? address.toLowerCase().replace(/^::ffff:/, "")
+    : "";
+  return normalizedAddress === "::1"
+    || (net.isIP(normalizedAddress) === 4 && normalizedAddress.startsWith("127."));
+};
+const getAuthenticationRequestLimit = (request) => {
+  if (localLoadTestMode
+    && allowLocalLoadTestRateLimit
+    && hasConfiguredLoadTestAuthLimit
+    && isLoopbackAddress(request.socket.remoteAddress)) {
+    return configuredLoadTestAuthLimit;
+  }
+  return 20;
+};
 
 if (!jwtSecret) {
   throw new Error("JWT_SECRET must be set in the backend .env file.");
@@ -50,6 +77,89 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   queueLimit: 0
 });
+
+const logPerformanceEvent = (event, fields = {}) => {
+  if (!performanceInstrumentationEnabled) return;
+
+  console.log(JSON.stringify({
+    type: "backend_performance",
+    event,
+    timestamp: new Date().toISOString(),
+    ...fields
+  }));
+};
+
+const getSafeErrorFields = (error) => {
+  const errorName = error && typeof error.name === "string" && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(error.name)
+    ? error.name
+    : "Error";
+  const errorCode = error && typeof error.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code)
+    ? error.code
+    : undefined;
+
+  return { errorName, ...(errorCode ? { errorCode } : {}) };
+};
+
+const executeMeasuredQuery = async ({
+  endpoint,
+  jobId,
+  queryName,
+  requestId,
+  query,
+  parameters = []
+}) => {
+  if (!performanceInstrumentationEnabled || (!requestId && !jobId)) {
+    return pool.execute(query, parameters);
+  }
+
+  const context = {
+    ...(endpoint ? { endpoint } : {}),
+    ...(jobId ? { jobId } : {}),
+    queryName,
+    ...(requestId ? { requestId } : {})
+  };
+  const acquisitionStartedAt = performance.now();
+  let connection;
+
+  try {
+    connection = await pool.getConnection();
+  } catch (error) {
+    logPerformanceEvent("db.connection_acquire.complete", {
+      ...context,
+      durationMs: Number((performance.now() - acquisitionStartedAt).toFixed(2)),
+      outcome: "error",
+      ...getSafeErrorFields(error)
+    });
+    throw error;
+  }
+
+  logPerformanceEvent("db.connection_acquire.complete", {
+    ...context,
+    durationMs: Number((performance.now() - acquisitionStartedAt).toFixed(2)),
+    outcome: "success"
+  });
+
+  const queryStartedAt = performance.now();
+  try {
+    const result = await connection.execute(query, parameters);
+    logPerformanceEvent("db.query.complete", {
+      ...context,
+      durationMs: Number((performance.now() - queryStartedAt).toFixed(2)),
+      outcome: "success"
+    });
+    return result;
+  } catch (error) {
+    logPerformanceEvent("db.query.complete", {
+      ...context,
+      durationMs: Number((performance.now() - queryStartedAt).toFixed(2)),
+      outcome: "error",
+      ...getSafeErrorFields(error)
+    });
+    throw error;
+  } finally {
+    connection.release();
+  }
+};
 
 const organizerEmail = "amitygreens.org@gmail.com";
 const googleCalendarScopes = ["https://www.googleapis.com/auth/calendar"];
@@ -92,6 +202,7 @@ const createNotification = async (executor, {
   [userId, type, title, message, applicationId, calendarEventId]
 );
 
+<<<<<<< HEAD
 const findCalendarConflict = async (
   connection,
   startsAt,
@@ -112,6 +223,14 @@ const findCalendarConflict = async (
   if (excludeEventId !== null) parameters.push(excludeEventId);
   if (excludeSummary !== null) parameters.push(excludeSummary);
   if (category !== null) parameters.push(category);
+=======
+const findCalendarConflict = async (connection, startsAt, endsAt, excludeEventId = null, excludeSummary = null) => {
+  const excludedEventClause = excludeEventId === null ? "" : "AND id <> ?";
+  const excludedSummaryClause = excludeSummary === null ? "" : "AND summary <> ?";
+  const parameters = [endsAt, startsAt];
+  if (excludeEventId !== null) parameters.push(excludeEventId);
+  if (excludeSummary !== null) parameters.push(excludeSummary);
+>>>>>>> f01c1e99ef06dfafdb8969ab55e9c8fc665fd5d9
   const [events] = await connection.execute(
     `SELECT events.id, events.summary, events.starts_at, events.ends_at,
             COALESCE(applications.category, transactions.category, events.category) AS category
@@ -123,8 +242,12 @@ const findCalendarConflict = async (
      WHERE events.starts_at < ? AND events.ends_at > ?
        ${excludedEventClause}
        ${excludedSummaryClause}
+<<<<<<< HEAD
        ${categoryClause}
      ORDER BY events.starts_at
+=======
+     ORDER BY starts_at
+>>>>>>> f01c1e99ef06dfafdb8969ab55e9c8fc665fd5d9
      LIMIT 1
      FOR UPDATE`,
     parameters
@@ -263,6 +386,52 @@ app.use(cors({
     return callback(new Error("Origin is not allowed by CORS."));
   }
 }));
+if (performanceInstrumentationEnabled) {
+  app.use((request, response, next) => {
+    if (request.method !== "GET") return next();
+
+    const endpoint = request.path === "/api/applications"
+      ? "applications"
+      : request.path === "/api/dashboard/report"
+        ? "dashboard_report"
+        : null;
+    if (!endpoint) return next();
+
+    const requestId = crypto.randomUUID();
+    const startedAt = performance.now();
+    let responseFinished = false;
+    request.performanceContext = { endpoint, requestId };
+
+    logPerformanceEvent("request.start", { endpoint, requestId });
+    response.once("finish", () => {
+      responseFinished = true;
+      logPerformanceEvent("request.complete", {
+        endpoint,
+        requestId,
+        durationMs: Number((performance.now() - startedAt).toFixed(2)),
+        statusCode: response.statusCode,
+        outcome: response.statusCode >= 500
+          ? "http_error"
+          : response.statusCode >= 400
+            ? "http_rejection"
+            : "success"
+      });
+    });
+    response.once("close", () => {
+      if (responseFinished) return;
+      responseFinished = true;
+      logPerformanceEvent("request.client_closed", {
+        endpoint,
+        requestId,
+        durationMs: Number((performance.now() - startedAt).toFixed(2)),
+        statusCode: response.statusCode,
+        outcome: "client_disconnected_before_response"
+      });
+    });
+
+    return next();
+  });
+}
 app.use("/api", rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: apiRequestLimit,
@@ -274,7 +443,7 @@ app.use("/api", rateLimit({
 }));
 app.use("/api/auth", rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: getAuthenticationRequestLimit,
   standardHeaders: false,
   legacyHeaders: false,
   handler: (_request, response) => response.status(429).json({
@@ -554,7 +723,6 @@ const purgeExpiredUnverifiedUsers = async () => {
 };
 
 const getApplication = async (applicationId) => {
-  await archiveExpiredApplications();
   const [rows] = await pool.execute(
     `SELECT
       a.id,
@@ -776,7 +944,10 @@ app.post("/api/auth/reset-password", async (request, response, next) => {
       && !isValidOrganizerPasswordResetSecret(organizerPasswordResetSecret, expectedOrganizerSecret)) {
       await connection.rollback();
       transactionStarted = false;
-      return sendError(response, 403, "The organization authorization code is incorrect.");
+      return response.status(403).json({
+        error: "The organization authorization code is required or incorrect.",
+        code: "ORGANIZER_AUTH_REQUIRED"
+      });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -1171,13 +1342,18 @@ app.post("/api/applications", requireAuth, requireRole("sponsor"), async (reques
   }
 });
 
-const getDashboardReport = async () => {
-  await archiveExpiredApplications();
-  const [currentMonthRows] = await pool.execute(
-    "SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m') AS month"
-  );
-  const [monthlyRows] = await pool.execute(
-    `SELECT DATE_FORMAT(submitted_at, '%Y-%m') AS month,
+const getDashboardReport = async (requestId = null) => {
+  const [currentMonthRows] = await executeMeasuredQuery({
+    endpoint: "dashboard_report",
+    queryName: "dashboard.current_month",
+    requestId,
+    query: "SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m') AS month"
+  });
+  const [monthlyRows] = await executeMeasuredQuery({
+    endpoint: "dashboard_report",
+    queryName: "dashboard.monthly_totals",
+    requestId,
+    query: `SELECT DATE_FORMAT(submitted_at, '%Y-%m') AS month,
             COUNT(*) AS submitted,
             SUM(status = 'approved') AS approved,
             SUM(status = 'rejected') AS rejected,
@@ -1186,15 +1362,18 @@ const getDashboardReport = async () => {
      WHERE submitted_at >= DATE_FORMAT(DATE_SUB(CURRENT_DATE, INTERVAL 11 MONTH), '%Y-%m-01')
      GROUP BY DATE_FORMAT(submitted_at, '%Y-%m')
      ORDER BY month`
-  );
-  const [historyRows] = await pool.execute(
-    `SELECT company_name, representative_name, category, status, proposed_amount,
+  });
+  const [historyRows] = await executeMeasuredQuery({
+    endpoint: "dashboard_report",
+    queryName: "dashboard.recent_history",
+    requestId,
+    query: `SELECT company_name, representative_name, category, status, proposed_amount,
             DATE_FORMAT(archived_at, '%Y-%m-%d') AS archived_date, archive_reason,
             DATE_FORMAT(submitted_at, '%Y-%m-%d') AS submitted_date
      FROM sponsorship_applications
      ORDER BY submitted_at DESC, id DESC
      LIMIT 10`
-  );
+  });
 
   const monthlyByKey = new Map(monthlyRows.map((row) => [row.month, row]));
   const [currentYear, currentMonthNumber] = currentMonthRows[0].month.split("-").map(Number);
@@ -1230,7 +1409,7 @@ const getDashboardReport = async () => {
 
 app.get("/api/dashboard/report", requireAuth, requireRole("organizer"), async (request, response, next) => {
   try {
-    const { months, history } = await getDashboardReport();
+    const { months, history } = await getDashboardReport(request.performanceContext?.requestId);
     return response.json({ months, history });
   } catch (error) {
     return next(error);
@@ -1297,8 +1476,17 @@ app.get("/api/dashboard/report.xlsx", requireAuth, requireRole("organizer"), asy
 });
 
 const archiveExpiredApplications = async () => {
-  await pool.execute(
-    `UPDATE sponsorship_applications AS applications
+  const jobId = performanceInstrumentationEnabled ? crypto.randomUUID() : null;
+  const startedAt = performanceInstrumentationEnabled ? performance.now() : null;
+  if (jobId) {
+    logPerformanceEvent("archive.start", { jobId });
+  }
+
+  try {
+    await executeMeasuredQuery({
+      jobId,
+      queryName: "archive.expired_applications",
+      query: `UPDATE sponsorship_applications AS applications
      SET archived_at = CURRENT_TIMESTAMP,
          archive_reason = CASE
            WHEN applications.status = 'pending' THEN 'pending_timeout'
@@ -1320,8 +1508,29 @@ const archiveExpiredApplications = async () => {
              applications.updated_at
            ) <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
        )`
-  );
+    });
+    if (jobId) {
+      logPerformanceEvent("archive.complete", {
+        jobId,
+        durationMs: Number((performance.now() - startedAt).toFixed(2)),
+        outcome: "success"
+      });
+    }
+  } catch (error) {
+    if (jobId) {
+      logPerformanceEvent("archive.complete", {
+        jobId,
+        durationMs: Number((performance.now() - startedAt).toFixed(2)),
+        outcome: "error",
+        ...getSafeErrorFields(error)
+      });
+    }
+    throw error;
+  }
 };
+
+const runApplicationArchiveMaintenance = createSingleFlightTask(archiveExpiredApplications);
+const applicationArchiveFreshnessIntervalMs = 60 * 1000;
 
 app.get("/api/applications", requireAuth, async (request, response, next) => {
   try {
@@ -1347,8 +1556,6 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
       return sendError(response, 400, "archive must be active, archived, or all.");
     }
 
-    await archiveExpiredApplications();
-
     if (search.length > 100) {
       return sendError(response, 400, "Search must be 100 characters or fewer.");
     }
@@ -1360,9 +1567,7 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     const values = [];
     const conditions = [];
 
-    const fromClause = ` FROM sponsorship_applications a
-      INNER JOIN users u ON u.id = a.sponsor_id
-      LEFT JOIN sponsor_profiles p ON p.user_id = a.sponsor_id`;
+    const fromClause = " FROM sponsorship_applications a";
     const selectClause = `SELECT a.id, a.sponsor_id, a.category, a.details, a.proposed_amount,
       a.budget_reference, a.budget_outline_mime_type,
       a.budget_outline_data IS NOT NULL AS has_budget_outline,
@@ -1370,9 +1575,9 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
       (SELECT MAX(h.changed_at) FROM application_status_history h
        WHERE h.application_id = a.id AND h.new_status = 'approved') AS accepted_at,
       a.archived_at, a.archive_reason,
-      COALESCE(a.contact_email, u.email) AS sponsor_email,
-      COALESCE(a.company_name, p.company_name) AS company_name,
-      COALESCE(a.representative_name, p.representative_name) AS representative_name
+      a.contact_email AS sponsor_email,
+      a.company_name AS company_name,
+      a.representative_name AS representative_name
       ${fromClause}`;
 
     if (request.user.role === "sponsor") {
@@ -1397,9 +1602,9 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     }
 
     if (search) {
-      conditions.push(`(COALESCE(a.company_name, p.company_name) LIKE ?
-        OR COALESCE(a.representative_name, p.representative_name) LIKE ?
-        OR COALESCE(a.contact_email, u.email) LIKE ?)`);
+      conditions.push(`(a.company_name LIKE ?
+        OR a.representative_name LIKE ?
+        OR a.contact_email LIKE ?)`);
       values.push(`%${search}%`, `%${search}%`, `%${search}%`);
     }
 
@@ -1409,18 +1614,24 @@ app.get("/api/applications", requireAuth, async (request, response, next) => {
     }
 
     const whereClause = conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
-    const [countRows] = await pool.execute(
-      `SELECT COUNT(*) AS total${fromClause}${whereClause}`,
-      values
-    );
+    const [countRows] = await executeMeasuredQuery({
+      endpoint: "applications",
+      queryName: "applications.count",
+      requestId: request.performanceContext?.requestId,
+      query: `SELECT COUNT(*) AS total${fromClause}${whereClause}`,
+      parameters: values
+    });
     const totalItems = Number(countRows[0].total);
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
     const currentPage = Math.min(page, totalPages);
 
-    const [applications] = await pool.execute(
-      `${selectClause}${whereClause} ORDER BY a.submitted_at DESC LIMIT ? OFFSET ?`,
-      [...values, pageSize, (currentPage - 1) * pageSize]
-    );
+    const [applications] = await executeMeasuredQuery({
+      endpoint: "applications",
+      queryName: "applications.page",
+      requestId: request.performanceContext?.requestId,
+      query: `${selectClause}${whereClause} ORDER BY a.submitted_at DESC LIMIT ? OFFSET ?`,
+      parameters: [...values, pageSize, (currentPage - 1) * pageSize]
+    });
 
     return response.json({
       applications,
@@ -1542,7 +1753,8 @@ app.patch("/api/notifications/:id/read", requireAuth, requireRole("sponsor"), as
 });
 
 app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"), async (request, response, next) => {
-  const connection = await pool.getConnection();
+  let connection = null;
+  let transactionStarted = false;
 
   try {
     const { status, remarks = null } = request.body;
@@ -1552,19 +1764,56 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
       return sendError(response, 400, "Status must be approved or rejected.");
     }
 
-    await archiveExpiredApplications();
+    connection = await pool.getConnection();
     await connection.beginTransaction();
+    transactionStarted = true;
     const [applications] = await connection.execute(
-      "SELECT status, sponsor_id, archived_at FROM sponsorship_applications WHERE id = ? FOR UPDATE",
+      `SELECT applications.status, applications.sponsor_id, applications.archived_at,
+              CASE
+                WHEN (applications.status = 'pending'
+                  AND applications.submitted_at <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
+                  OR (applications.status IN ('approved', 'rejected')
+                    AND COALESCE(
+                      (
+                        SELECT MAX(history.changed_at)
+                        FROM application_status_history AS history
+                        WHERE history.application_id = applications.id
+                          AND history.new_status = applications.status
+                      ),
+                      applications.updated_at
+                    ) <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
+                THEN TRUE
+                ELSE FALSE
+              END AS archive_due
+       FROM sponsorship_applications AS applications
+       WHERE applications.id = ?
+       FOR UPDATE`,
       [request.params.id]
     );
 
     if (!applications[0]) {
       await connection.rollback();
+      transactionStarted = false;
       return sendError(response, 404, "Application not found.");
     }
-    if (applications[0].archived_at) {
-      await connection.rollback();
+    if (applications[0].archived_at || applications[0].archive_due) {
+      if (!applications[0].archived_at) {
+        await connection.execute(
+          `UPDATE sponsorship_applications
+           SET archived_at = CURRENT_TIMESTAMP,
+               archive_reason = CASE
+                 WHEN status = 'pending' THEN 'pending_timeout'
+                 ELSE 'resolved_timeout'
+               END
+           WHERE id = ? AND archived_at IS NULL`,
+          [request.params.id]
+        );
+        await connection.commit();
+        transactionStarted = false;
+      } else {
+        await connection.rollback();
+        transactionStarted = false;
+      }
       return sendError(response, 409, "Archived applications are read-only and cannot be changed.");
     }
 
@@ -1593,12 +1842,18 @@ app.patch("/api/applications/:id/status", requireAuth, requireRole("organizer"),
     }
 
     await connection.commit();
+    transactionStarted = false;
+    connection.release();
+    connection = null;
     return response.json({ application: await getApplication(request.params.id) });
   } catch (error) {
-    await connection.rollback();
+    if (connection && transactionStarted) {
+      await connection.rollback();
+      transactionStarted = false;
+    }
     return next(error);
   } finally {
-    connection.release();
+    if (connection) connection.release();
   }
 });
 
@@ -1934,7 +2189,6 @@ app.post("/api/calendar/availability", requireAuth, requireRole("organizer"), as
 
 app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
-    await archiveExpiredApplications();
     const [applications] = await pool.execute(
       `SELECT id, company_name, category
        FROM sponsorship_applications
@@ -1949,6 +2203,7 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
     const [availability] = await pool.execute(
       `SELECT events.id, events.starts_at, events.ends_at, events.location,
               events.availability_application_id AS application_id,
+<<<<<<< HEAD
               applications.category AS application_category,
               NOT EXISTS (
                 SELECT 1
@@ -1957,14 +2212,22 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
                   ON conflict_applications.id = COALESCE(conflicts.application_id, conflicts.availability_application_id)
                 LEFT JOIN budget_transactions AS conflict_transactions
                   ON conflict_transactions.calendar_event_id = conflicts.id
+=======
+              NOT EXISTS (
+                SELECT 1
+                FROM calendar_events AS conflicts
+>>>>>>> f01c1e99ef06dfafdb8969ab55e9c8fc665fd5d9
                 WHERE conflicts.id <> events.id
                   AND conflicts.summary <> ?
                   AND conflicts.starts_at < events.ends_at
                   AND conflicts.ends_at > events.starts_at
+<<<<<<< HEAD
                   AND (
                     COALESCE(conflict_applications.category, conflict_transactions.category, conflicts.category) IS NULL
                     OR COALESCE(conflict_applications.category, conflict_transactions.category, conflicts.category) = applications.category
                   )
+=======
+>>>>>>> f01c1e99ef06dfafdb8969ab55e9c8fc665fd5d9
               ) AS is_available
        FROM calendar_events AS events
        LEFT JOIN sponsorship_applications AS applications
@@ -1992,7 +2255,6 @@ app.get("/api/calendar/availability", requireAuth, requireRole("sponsor"), async
 
 app.get("/api/calendar/meetings", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
-    await archiveExpiredApplications();
     const [meetings] = await pool.execute(
       `SELECT events.id AS meeting_id, events.starts_at, events.ends_at, events.location,
               applications.id AS application_id,
@@ -2014,7 +2276,6 @@ app.get("/api/calendar/meetings", requireAuth, requireRole("sponsor"), async (re
 
 app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponsor"), async (request, response, next) => {
   try {
-    await archiveExpiredApplications();
     const { applicationId } = request.body;
     if (!/^\d+$/.test(request.params.id) || !/^\d+$/.test(String(applicationId))) {
       return sendError(response, 400, "Choose a valid available time and approved application.");
@@ -2073,8 +2334,12 @@ app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponso
         new Date(slot.starts_at),
         new Date(slot.ends_at),
         slot.id,
+<<<<<<< HEAD
         sponsorAvailabilitySummary,
         application.category
+=======
+        sponsorAvailabilitySummary
+>>>>>>> f01c1e99ef06dfafdb8969ab55e9c8fc665fd5d9
       );
       if (conflict) {
         await connection.rollback();
@@ -2186,7 +2451,6 @@ app.post("/api/calendar/availability/:id/book", requireAuth, requireRole("sponso
 app.post("/api/calendar/meetings", requireAuth, requireRole("organizer"), async (request, response, next) => {
   try {
     return sendError(response, 410, "Direct meeting creation is disabled. Publish availability from an accepted application instead.");
-    await archiveExpiredApplications();
     const { applicationId, startsAt, endsAt, location = "", description = "" } = request.body;
     const startDate = new Date(startsAt);
     const endDate = new Date(endsAt);
@@ -3036,7 +3300,14 @@ app.put("/api/calendar/events/:id", requireAuth, requireRole("organizer"), async
 
 // Centralized API error response and server startup.
 app.use((error, request, response, next) => {
-  console.error(error);
+  if (request.performanceContext) {
+    logPerformanceEvent("request.error", {
+      ...request.performanceContext,
+      ...getSafeErrorFields(error)
+    });
+  } else {
+    console.error(error);
+  }
   if (response.headersSent) {
     return next(error);
   }
@@ -3064,9 +3335,13 @@ const onServerStart = () => {
   purgeExpiredUnverifiedUsers().catch((error) => {
     console.error("Could not delete expired unverified accounts.", error);
   });
-  archiveExpiredApplications().catch((error) => {
-    console.error("Could not archive expired sponsorship applications.", error);
-  });
+  runApplicationArchiveMaintenance().catch((error) => {
+    if (performanceInstrumentationEnabled) {
+      logPerformanceEvent("archive.error", getSafeErrorFields(error));
+    } else {
+      console.error("Could not archive expired sponsorship applications.", error);
+    }
+  }).finally(scheduleApplicationArchiveMaintenance);
 };
 
 if (localLoadTestMode) {
@@ -3089,9 +3364,17 @@ const unverifiedUserCleanupInterval = setInterval(() => {
 }, 60 * 60 * 1000);
 unverifiedUserCleanupInterval.unref();
 
-const applicationArchiveInterval = setInterval(() => {
-  archiveExpiredApplications().catch((error) => {
-    console.error("Could not archive expired sponsorship applications.", error);
-  });
-}, 6 * 60 * 60 * 1000);
-applicationArchiveInterval.unref();
+const scheduleApplicationArchiveMaintenance = () => {
+  const timer = setTimeout(() => {
+    runApplicationArchiveMaintenance()
+      .catch((error) => {
+        if (performanceInstrumentationEnabled) {
+          logPerformanceEvent("archive.error", getSafeErrorFields(error));
+        } else {
+          console.error("Could not archive expired sponsorship applications.", error);
+        }
+      })
+      .finally(scheduleApplicationArchiveMaintenance);
+  }, applicationArchiveFreshnessIntervalMs);
+  timer.unref();
+};

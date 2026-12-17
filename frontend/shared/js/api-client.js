@@ -158,6 +158,7 @@
     if (!response.ok) {
       const error = new Error(payload.error || "The request could not be completed.");
       error.status = response.status;
+      error.code = payload.code;
       error.verificationRequired = payload.verificationRequired === true;
       error.verificationCodeStatus = payload.verificationCodeStatus;
       throw error;
